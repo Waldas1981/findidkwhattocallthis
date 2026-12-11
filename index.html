@@ -95,8 +95,52 @@
 
     <!-- ---------------------------- result ---------------------------- -->
     <div class="scan-preview" id="scanPreview" hidden>
-      <canvas id="scanCanvas" aria-label="Analysed screenshot"></canvas>
+      <div class="anno-stack">
+        <canvas id="scanCanvas" aria-label="Analysed screenshot"></canvas>
+        <canvas id="annoCanvas" aria-label="Draw on the screenshot to measure it"></canvas>
+      </div>
       <div class="scan-preview-meta" id="scanMeta"></div>
+    </div>
+
+    <!-- ---- measuring by drawing ---- -->
+    <div class="anno-panel" id="annoPanel" hidden>
+      <div class="anno-head">
+        <div>
+          <div class="eyebrow">Draw to measure</div>
+          <p class="anno-hint" id="annoHint">Click a landmark you know the X/Z of</p>
+        </div>
+        <div class="anno-actions">
+          <button class="btn btn-ghost btn-sm" id="annoUndo" type="button">Undo</button>
+          <button class="btn btn-ghost btn-sm" id="annoClear" type="button">Clear</button>
+        </div>
+      </div>
+
+      <div class="anno-tools" id="annoTools"></div>
+
+      <div class="anno-inputs">
+        <label class="field">
+          <span class="field-label">FOV preset</span>
+          <select id="annoFov">
+            <option value="70">70° (default)</option>
+            <option value="90">90°</option>
+            <option value="100">100° · Quake Pro</option>
+            <option value="110">110°</option>
+          </select>
+          <span class="field-help">Minecraft's FOV slider is horizontal. Sets the focal length below.</span>
+        </label>
+        <label class="field">
+          <span class="field-label">Focal length <em>pixels</em></span>
+          <input type="number" id="annoFocal" step="any" value="733">
+          <span class="field-help">Derived from the preset, or type it if you know it.</span>
+        </label>
+        <label class="field">
+          <span class="field-label">Camera yaw <em>degrees</em></span>
+          <input type="number" id="annoYaw" step="any" value="0">
+          <span class="field-help">Or mark the sun below and let the solver find it.</span>
+        </label>
+      </div>
+
+      <div class="anno-out" id="annoOut"></div>
     </div>
 
     <div class="scan-output hero-output" id="scanOut" aria-live="polite">

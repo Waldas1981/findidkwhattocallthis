@@ -902,3 +902,49 @@ footer { padding: 48px 0 40px; font-size: 12.5px; color: var(--dim); }
 }
 .ai-cell { aspect-ratio: 1; position: relative; }
 .ai-cell:hover { outline: 1px solid var(--lime); z-index: 2; }
+
+/* =========================================================================
+   DRAW TO MEASURE
+   ========================================================================= */
+.anno-stack { position: relative; line-height: 0; }
+.anno-stack canvas { display: block; width: 100%; height: auto; }
+#annoCanvas {
+  position: absolute; inset: 0; margin: 0;
+  cursor: crosshair; touch-action: none;
+}
+
+.anno-panel {
+  border: 1px solid var(--line); background: var(--panel);
+  margin-top: 12px; padding: 16px;
+}
+.anno-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.anno-head .eyebrow { margin-bottom: 4px; }
+.anno-hint { font-family: var(--mono); font-size: 11px; color: var(--muted); margin: 0; }
+.anno-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+.anno-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
+.tool-btn {
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .04em;
+  padding: 7px 13px; background: rgba(4,8,11,.9);
+  border: 1px solid var(--line); color: var(--muted);
+  cursor: pointer; transition: .15s;
+}
+.tool-btn:hover { color: var(--text); border-color: var(--dim); }
+.tool-btn.active {
+  color: #04120b; background: var(--lime);
+  border-color: var(--lime); font-weight: 600;
+}
+
+.anno-inputs {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+  padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+@media (max-width: 620px) { .anno-inputs { grid-template-columns: 1fr; } }
+.anno-inputs select {
+  background: rgba(4,8,11,.9); border: 1px solid var(--line); color: var(--text);
+  font-family: var(--mono); font-size: 12px; padding: 8px 9px; width: 100%;
+}
+.anno-inputs select:focus { outline: none; border-color: var(--lime); }
+
+.anno-out { padding-top: 14px; }
+.anno-out .lm-row input { font-size: 11px; padding: 6px 8px; }

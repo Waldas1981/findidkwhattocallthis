@@ -47,6 +47,7 @@ import {
 } from './astro.js';
 import { solveFromBearings, solveLeastSquares, observationsFromPixels, bearingBetween } from './resection.js';
 import { terrainProfile, focalFromGroundPlane, findHorizon } from './structure.js';
+import { classifyImage } from './ai.js';
 
 /* ---------- tunables, all in one place ---------- */
 
@@ -561,6 +562,27 @@ export function analyseImage(img, opts = {}) {
     report.inference = stages;
   }
 
+  /* ---- stage 2c: the trained network ---- */
+  if (opts.net) {
+    const ai = classifyImage(img, opts.net, { grid: opts.aiGrid ?? 10 });
+    report.ai = ai;
+    if (ai.ok) {
+      const top = ai.top;
+      report.stages.push({
+        name: 'Biome network',
+        status: 'estimated',
+        detail: `${top.label} ${(top.p * 100).toFixed(0)}% (margin ${(top.margin * 100).toFixed(0)} pts over ${ai.distribution[1].label})`,
+      });
+      report.stages.push({
+        name: 'Dimension',
+        status: 'estimated',
+        detail: `${ai.dimension.key} ${(ai.dimension.p * 100).toFixed(0)}%`,
+      });
+    } else {
+      report.stages.push({ name: 'Biome network', status: 'skipped', detail: ai.reason });
+    }
+  }
+
   /* ---- stage 3: seed ---- */
   if (seed != null && seed !== '') {
     report.seed = seedAnalysis(seed, report.coordinates, opts);
@@ -590,6 +612,7 @@ export function analyseImage(img, opts = {}) {
     if (report.terrain && report.terrain.time && report.terrain.time.ok) found.push('time of day');
     if (report.terrain && report.terrain.water && report.terrain.water.found) found.push('water');
     if (report.terrain && report.terrain.vegetation && report.terrain.vegetation.found) found.push('vegetation');
+    if (report.ai && report.ai.ok) found.push(`biome (${report.ai.top.label})`);
 
     const kind = found.length ? 'partial' : 'estimated';
     let headline;
@@ -606,12 +629,17 @@ export function analyseImage(img, opts = {}) {
         (cf.ambiguous
           ? 'Two headings fit because a rising and a setting sun share an elevation. Give the time of day to settle it. '
           : '') +
-        'Heading is one degree of freedom; your X/Z position needs landmarks to pin down.';
+        'Heading is one degree of freedom; your X/Z position needs landmarks to pin down.' +
+        (report.ai && report.ai.ok
+          ? ` The biome network puts the ground at ${report.ai.top.label} ` +
+            `(${(report.ai.top.p * 100).toFixed(0)}% of cells), which narrows the search but is not a position.`
+          : '');
     } else if (found.length) {
       headline = `Scene read: ${found.join(', ')}`;
       detail =
         `The scene itself yielded ${found.length} signal${found.length === 1 ? '' : 's'}, but no heading and no ` +
-        'landmark bearings, so X/Z is still underdetermined. Add two known landmarks in the panel below to close it.';
+        'landmark bearings, so X/Z is still underdetermined. Add two known landmarks in the panel below to close it.' +
+        (report.ai && report.ai.ok ? ` The biome network reads the ground as ${report.ai.top.label}.` : '');
     } else {
       headline = 'Not enough scene structure to solve this frame';
       detail =
@@ -668,6 +696,13 @@ export function reportToText(r) {
   }
   if (r.groundFocal && r.groundFocal.ok) {
     L.push(`focal length: ${r.groundFocal.focal.toFixed(0)} px (fov ${r.groundFocal.fovV.toFixed(1)}°)`);
+  }
+  if (r.ai && r.ai.ok) {
+    L.push(`biome (network): ${r.ai.top.label} ${(r.ai.top.p * 100).toFixed(0)}%` +
+      ` (then ${r.ai.distribution[1].label} ${(r.ai.distribution[1].p * 100).toFixed(0)}%)`);
+    L.push(`dimension (network): ${r.ai.dimension.key} ${(r.ai.dimension.p * 100).toFixed(0)}%`);
+  } else if (r.ai) {
+    L.push(`biome (network): unavailable — ${r.ai.reason}`);
   }
   if (!r.exact) L.push('position: needs two known landmarks — open the resection panel');
   L.push(`confidence in an exact position: ${(r.confidence * 100).toFixed(1)}%`);

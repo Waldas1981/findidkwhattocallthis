@@ -295,5 +295,41 @@ console.log('Running on a rendered frame');
   }
 }
 
+/* ------------------------------------------------------------------ */
+console.log('The network is wired into the scan pipeline');
+{
+  const { analyseImage, reportToText } = await import('../js/lib/pipeline.js');
+  const net = setModel(JSON.parse(fs.readFileSync('assets/basehunt-net.json', 'utf8')));
+
+  const W = 960, H = 540;
+  const cv = createCanvas(W, H);
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const hz = Math.round(H * 0.45);
+  const sky = ctx.createLinearGradient(0, 0, 0, hz);
+  sky.addColorStop(0, '#3f7cc4');
+  sky.addColorStop(1, '#a8d4f0');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, hz);
+  ctx.fillStyle = '#59C93C';         // jungle
+  ctx.fillRect(0, hz, W, H - hz);
+
+  const rep = analyseImage(ctx.getImageData(0, 0, W, H), { net });
+  ok(rep.ai != null, 'the report carries an ai field when a network is supplied');
+  ok(rep.ai && rep.ai.ok, 'the network ran on the frame');
+  if (rep.ai && rep.ai.ok) {
+    ok(rep.ai.top.label === 'Jungle', `it names the right biome (got ${rep.ai.top.label})`);
+    ok(rep.stages.some((st) => /Biome network/i.test(st.name)), 'a Biome network stage appears in the stage list');
+  }
+
+  const txt = reportToText(rep);
+  ok(/biome \(network\)/i.test(txt), 'the text export reports the network biome');
+  ok(/Jungle/i.test(txt), 'and the biome it actually found');
+
+  // Without a network the pipeline must still work — the AI is additive.
+  const bare = analyseImage(ctx.getImageData(0, 0, W, H), {});
+  ok(bare.ok === true, 'the pipeline still runs with no network supplied');
+  ok(bare.ai === undefined, 'and reports no ai field rather than a fake one');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
