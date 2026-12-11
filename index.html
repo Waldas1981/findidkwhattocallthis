@@ -141,6 +141,81 @@
   </div>
 </section>
 
+
+<!-- ---------------------------- landmark resection ---------------------------- -->
+<section class="section resection-section" id="resection">
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">01 · Without an overlay</div>
+        <h2>Turn landmarks into coordinates</h2>
+      </div>
+      <p>No F3 line in your screenshot? You still have geometry. If you know where a few
+         landmarks are — spawn, your old base, a stronghold — and you can say where each one sits
+         in the frame, the angles between them pin your position exactly. This is resection, the
+         maths surveyors have used since the 1600s.</p>
+    </div>
+
+    <div class="split">
+      <div class="panel">
+        <div class="panel-head">Known landmarks <span class="tag">2 MINIMUM</span></div>
+        <div class="panel-body">
+          <div class="lm-head">
+            <span>name</span><span>X</span><span>Z</span><span>pixels from centre</span><span></span>
+          </div>
+          <div id="lmRows" class="lm-rows"></div>
+          <div class="lm-actions">
+            <button class="btn btn-sm" id="lmAdd" type="button">+ Add landmark</button>
+            <button class="btn btn-ghost btn-sm" id="lmDemo" type="button">Load worked example</button>
+          </div>
+
+          <div class="lm-inputs">
+            <label class="field">
+              <span class="field-label">Focal length <em>pixels</em></span>
+              <input type="number" id="lmFocal" step="any" placeholder="700" value="700">
+              <span class="field-help">720p at 70° FOV ≈ 514 px. 1080p at the same FOV ≈ 771 px.</span>
+            </label>
+            <label class="field">
+              <span class="field-label">Camera yaw <em>degrees</em></span>
+              <input type="number" id="lmYaw" step="any" placeholder="212" value="0">
+              <span class="field-help">From F3, from the sun compass above, or estimated from the sky.</span>
+            </label>
+          </div>
+
+          <button class="btn btn-primary" id="lmSolve" type="button">Solve position ⌖</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">Fix <span class="tag">EXACT MATHS</span></div>
+        <div class="panel-body">
+          <div class="empty-state" id="lmOut">
+            <div class="scan-empty-glyph">◬</div>
+            <p>No fix yet.</p>
+            <p class="dim">Paste the landmarks you know, say where each one appears in the frame,
+               and the solver returns your X and Z with a confidence radius.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="resection-notes">
+      <div class="note-card">
+        <div class="note-head"><span class="note-dot lime"></span>Why two is enough</div>
+        <p>Two known points and the angle between them fix you to one of two positions.
+           Knowing which side you are on — or a third landmark — settles it. Three or more
+           gives a least-squares fit with an honest error ellipse.</p>
+      </div>
+      <div class="note-card warn">
+        <div class="note-head"><span class="note-dot amber"></span>The danger circle</div>
+        <p>If you are almost in line with your landmarks, the angles barely change as you move
+           and the fix becomes unstable. The solver reports this as a conditioning number and
+           refuses to pretend the answer is solid.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- =============================== HUNT ================================ -->
 <section class="section" id="hunt">
   <div class="wrap">
