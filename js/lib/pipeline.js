@@ -147,6 +147,13 @@ export function mergeParses(list, preferred = null) {
   // non-null value" rule. Without this the highest-scoring region loses
   // to whichever region happened to appear earlier in the list.
   const ordered = preferred ? [preferred, ...list] : list;
+  // Rank so higher-quality parses contribute their fields first, while
+  // still allowing later ones to fill the gaps.
+  ordered.sort((a, b) => {
+    if (a === preferred) return -1;
+    if (b === preferred) return 1;
+    return 0;
+  });
   for (const p of ordered) {
     if (!p) continue;
     if (p.raw) raws.push(p.raw);
@@ -348,7 +355,11 @@ export function analyseImage(img, opts = {}) {
     report.timings.ocr = Date.now() - t0;
 
     if (best.parse) {
-      const merged = mergeParses(parses, best.parse);
+      // Order all parses by quality so the strongest reading supplies
+      // each field, and weaker crops only fill what it could not read.
+      const ranked = [...parses].sort((a, b) =>
+        (scoreParse(b) * 100 + numericPrecision(b)) - (scoreParse(a) * 100 + numericPrecision(a)));
+      const merged = mergeParses(ranked, best.parse);
       // Cross-check: if several regions read the same line but disagree,
       // say so rather than silently trusting one of them.
       const coords = parses

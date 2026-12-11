@@ -362,8 +362,8 @@ export function recognisePunctuation(comp, ref, medH) {
   const relTop = (comp.y0 - ref.y0) / lineH;
   const relH = comp.h / lineH;
   const centre = relTop + relH / 2;
-  const verySmall = comp.h <= medH * 0.30;      // dot-sized
-  const small = comp.h <= medH * 0.45;
+  const verySmall = comp.h <= medH * 0.50;      // dot-sized (a colon dot is ~0.4x x-height)
+  const small = comp.h <= medH * 0.50;
 
   // A wide, flat mark on the baseline band: hyphen / minus sign.
   if (comp.h <= Math.max(2, lineH * 0.13) && comp.w >= comp.h * 1.5) {
@@ -380,7 +380,7 @@ export function recognisePunctuation(comp, ref, medH) {
   if (!verySmall) return null;
 
   // Dots that are wider than tall are horizontal punctuation.
-  const squat = comp.w >= comp.h * 1.4;
+  const squat = comp.w >= comp.h * 1.4 && comp.w <= 8;
   if (squat) return { ch: '.', conf: 0.6 };
 
   // Vertical position decides period vs colon vs mid-dot.
@@ -424,7 +424,7 @@ export function groupLines(comps) {
  */
 export function assembleLine(lineOrItems) {
   const src = Array.isArray(lineOrItems) ? lineOrItems : (lineOrItems.items || []);
-  const items = mergeColonDots(src);
+  const items = mergeColonDots(attachDiacritics(src));
   if (!items.length) return '';
   const widths = items.map((c) => c.w).sort((a, b) => a - b);
   const medW = widths[Math.floor(widths.length / 2)] || 1;
@@ -439,6 +439,55 @@ export function assembleLine(lineOrItems) {
     prev = c;
   }
   return text;
+}
+
+/**
+ * Reattach dot-glyph diacritics.
+ *
+ * A lowercase 'i' or 'j' renders as a stem plus a disconnected dot, and
+ * the connected-component detector returns them as two boxes. Left alone,
+ * the dot is classified as punctuation and "Biome" comes out as "Bi.ome".
+ *
+ * A dot is a diacritic (not a period) when a much taller mark shares its
+ * column and the dot sits above that mark's vertical centre.
+ *
+ * @param {Array} items glyphs on one line
+ * @returns {Array} items with diacritic dots folded into their stems
+ */
+export function attachDiacritics(items) {
+  const out = [];
+  const used = new Set();
+  for (let i = 0; i < items.length; i++) {
+    const dot = items[i];
+    if (used.has(i)) continue;
+    const isDot = dot.ch === '.' && dot.h <= 12;
+    if (!isDot) continue;
+    const dotCx = (dot.x0 + dot.x1) / 2;
+    let host = null;
+    for (let j = 0; j < items.length; j++) {
+      if (j === i || used.has(j)) continue;
+      const cand = items[j];
+      if (cand.ch === '.' || cand.ch === ':') continue;
+      if (cand.h < dot.h * 2.2) continue;                 // must be much taller
+      const cCx = (cand.x0 + cand.x1) / 2;
+      if (Math.abs(cCx - dotCx) > Math.max(cand.w, dot.w) * 0.9) continue;
+      // The dot must sit above the host's upper third, not merely
+      // overlap it: a period after a word shares the baseline, a
+      // diacritic floats above the x-height.
+      if (dot.y1 > cand.y0 + cand.h * 0.35) continue;
+      if (!host || cand.h > host.h) host = cand;
+    }
+    if (host) {
+      used.add(i);
+      // Mark the host as carrying a diacritic; the classifier already
+      // guessed a stem letter, so only correct the known split cases.
+      if (host.ch === 'l' || host.ch === '1' || host.ch === 'I') host.ch = 'i';
+      host.diacritic = true;
+      host.y0 = Math.min(host.y0, dot.y0);
+    }
+  }
+  for (let i = 0; i < items.length; i++) if (!used.has(i)) out.push(items[i]);
+  return out;
 }
 
 /**
@@ -523,6 +572,38 @@ export function ocrRegion(img, opts = {}) {
   for (let i = 0; i < gray.length; i++) {
     const v = gray[i];
     mask[i] = (invert ? v < threshold : v > threshold) ? 1 : 0;
+  }
+
+  // If the global threshold fused letters into long smears, the
+  // background luminance is drifting across the crop (common when an
+  // overlay sits over bright terrain). Re-threshold locally: split each
+  // over-wide blob with its own Otsu value before giving up on the image.
+  const wideBlobs = findComponents(mask, w, h).filter((c) => c.w > c.h * 3 && c.h > 4);
+  // A panel edge produces one or two wide components. Genuinely fused
+  // text produces many. Only the second case is worth re-thresholding,
+  // and the tile must be taller than a text line so it cannot cut one
+  // in half and destroy the glyphs it is meant to recover.
+  if (wideBlobs.length >= 4) {
+    for (let yy = 0; yy < h; yy += 40) {
+      for (let xx = 0; xx < w; xx += 80) {
+        const bw = Math.min(80, w - xx), bh = Math.min(40, h - yy);
+        if (bw < 4 || bh < 4) continue;
+        const vals = [];
+        for (let y2 = yy; y2 < yy + bh; y2++) {
+          for (let x2 = xx; x2 < xx + bw; x2++) vals.push(gray[y2 * w + x2]);
+        }
+        let lo = 255, hi = 0;
+        for (const v of vals) { if (v < lo) lo = v; if (v > hi) hi = v; }
+        if (hi - lo < 28) continue;              // flat tile, nothing to split
+        const local = (lo + hi) / 2;
+        for (let y2 = yy; y2 < yy + bh; y2++) {
+          for (let x2 = xx; x2 < xx + bw; x2++) {
+            const i = y2 * w + x2;
+            mask[i] = gray[i] > local ? 1 : 0;
+          }
+        }
+      }
+    }
   }
 
   // Component filtering. The goal is to keep glyph-shaped blobs and

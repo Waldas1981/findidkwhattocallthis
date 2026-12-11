@@ -1178,6 +1178,8 @@ function startMapLoop() {
   requestAnimationFrame(tickLoop);
 }
 
+import { setupScanner } from './ui/scanner.js';
+
 function setupNav() {
   const burger = $('#navBurger'), drawer = $('#navDrawer');
   if (!burger || !drawer) return;
@@ -1192,6 +1194,7 @@ function setupNav() {
 
 function boot() {
   setupNav();
+  setupScanner();
   setupHuntInputs();
   setupTabs();
   setupSlime();

@@ -246,6 +246,44 @@ window.document.querySelector('.kb-item').dispatchEvent(new window.Event('click'
 await wait(20);
 ok(window.__clip === true, 'clicking an ID copies it');
 
+console.log('Image scanner');
+{
+  const scanner = await import(path.join(root, 'js/ui/scanner.js') + '?t=' + Date.now());
+  ok(typeof scanner.setupScanner === 'function', 'scanner module exports setupScanner');
+
+  for (const sel of ['#scan', '#scanDrop', '#scanFile', '#scanRun', '#scanSeed', '#scanDemo', '#scanCanvas', '#scanOut']) {
+    ok(!!window.document.querySelector(sel), `DOM node present: ${sel}`);
+  }
+
+  // Demo path: synthesises an F3 overlay and pushes it through the real pipeline.
+  window.document.querySelector('#scanDemo').dispatchEvent(new window.Event('click', { bubbles: true }));
+  await wait(500);
+
+  const out = window.document.querySelector('#scanOut');
+  const text = out ? out.textContent : '';
+  ok(/EXACT READ/i.test(text), 'demo produces an exact read');
+  ok(/123\.456/.test(text), 'X coordinate recovered (123.456)');
+  ok(/789\.012/.test(text), 'Z coordinate recovered (-789.012)');
+  ok(/plains/.test(text), 'biome recovered from overlay');
+  ok(/Confidence/.test(text), 'confidence meter rendered');
+  const pct = (text.match(/([\d.]+)%/) || [])[1];
+  ok(parseFloat(pct) > 90, `demo confidence is high (${pct}%)`);
+
+  // Honesty check: replace the analysed pixels with flat colour.
+  // The app re-reads #scanCanvas on run, so paint that element's own
+  // backing store (jsdom canvases here are shimmed onto native stores).
+  const canvas = window.document.querySelector('#scanCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#223344';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  window.document.querySelector('#scanRun').dispatchEvent(new window.Event('click', { bubbles: true }));
+  await wait(500);
+  const blankText = window.document.querySelector('#scanOut').textContent;
+  ok(/NO POSITION/i.test(blankText), 'blank image yields NO POSITION');
+  ok(!/123\.456/.test(blankText), 'old coordinates do not leak into the new result');
+  ok(/0\.0%/.test(blankText), 'blank image confidence is 0.0%');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (errors.length) console.log('runtime errors:', errors);
 process.exit(fail ? 1 : 0);
