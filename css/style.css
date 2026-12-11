@@ -849,3 +849,56 @@ footer { padding: 48px 0 40px; font-size: 12.5px; color: var(--dim); }
 /* Inline SVG icon that replaces the tofu-prone U+26F6 reticle. */
 .ico-reticle { vertical-align: -1px; margin-left: 4px; }
 .btn-primary .ico-reticle { stroke-width: 1.6; }
+
+/* =========================================================================
+   THE MODEL — architecture, metrics, live demo
+   ========================================================================= */
+.model-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 860px) { .model-grid { grid-template-columns: 1fr; } }
+
+.arch-diagram {
+  font-family: var(--mono); font-size: 10.5px; line-height: 1.55;
+  color: var(--muted); background: rgba(4, 8, 11, 0.7);
+  border: 1px solid var(--line); border-left: 2px solid var(--lime);
+  padding: 14px 16px; overflow-x: auto; margin: 0;
+}
+
+.metric-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11.5px; }
+.metric-table th {
+  text-align: left; font-size: 8.5px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--dim); font-weight: 500; padding: 0 0 8px; border-bottom: 1px solid var(--line);
+}
+.metric-table th:not(:first-child), .metric-table td:not(:first-child) { text-align: right; }
+.metric-table td { padding: 9px 0; border-bottom: 1px solid rgba(22,38,43,.6); color: var(--text); }
+.metric-table tr:last-child td { border-bottom: 0; }
+.metric-table .win { color: var(--lime); font-weight: 600; }
+.metric-table .lose { color: var(--dim); }
+.metric-table .tie { color: var(--amber); }
+
+.drop-zone {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 30px 20px; margin: 14px 0;
+  border: 1.5px dashed var(--line); background: rgba(4,8,11,.5);
+  cursor: pointer; transition: .18s; text-align: center;
+}
+.drop-zone:hover, .drop-zone.over {
+  border-color: var(--lime); background: rgba(94,255,170,.05);
+}
+.drop-glyph { color: var(--lime); line-height: 0; }
+.drop-title { font-family: var(--mono); font-size: 12px; color: var(--text); }
+.drop-sub { font-family: var(--mono); font-size: 9.5px; color: var(--dim); }
+
+.ai-bar { display: flex; flex-direction: column; gap: 7px; margin: 14px 0; }
+.ai-bar-row { display: grid; grid-template-columns: 130px 1fr 52px; gap: 10px; align-items: center; }
+.ai-bar-label { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.ai-bar-track { height: 7px; background: rgba(22,38,43,.9); overflow: hidden; }
+.ai-bar-fill { height: 100%; background: var(--lime); transition: width .35s ease; }
+.ai-bar-fill.second { background: var(--dim); }
+.ai-bar-pct { font-family: var(--mono); font-size: 10.5px; color: var(--dim); text-align: right; }
+
+.ai-cells {
+  display: grid; gap: 2px; margin-top: 12px;
+  grid-template-columns: repeat(var(--n, 10), 1fr);
+}
+.ai-cell { aspect-ratio: 1; position: relative; }
+.ai-cell:hover { outline: 1px solid var(--lime); z-index: 2; }

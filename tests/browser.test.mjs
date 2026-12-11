@@ -284,6 +284,29 @@ console.log('Image scanner');
   ok(/0\.0%/.test(blankText), 'blank image confidence is 0.0%');
 }
 
+console.log('Own-model panel');
+{
+  const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  for (const sel of ['#model', '#mTable', '#aiDrop', '#aiFile', '#aiOut', '#mParams']) {
+    ok(src.includes(sel.replace('#', 'id="')), `model panel node present: ${sel}`);
+  }
+  ok(fs.existsSync(path.join(root, 'assets/basehunt-net.json')), 'the weights file ships with the site');
+
+  const meta = JSON.parse(fs.readFileSync(path.join(root, 'assets/basehunt-net.json'), 'utf8')).meta;
+  ok(meta.metrics.val.biome > 0.5, `weights carry a real biome accuracy (${(meta.metrics.val.biome * 100).toFixed(1)}%)`);
+  ok(meta.metrics.beatsBaselines === true, 'weights record that they beat their baselines');
+  ok(typeof meta.params === 'number' && meta.params > 100, `parameter count is recorded (${meta.params})`);
+
+  // The metrics table must be fillable from the metadata alone.
+  const mod = await import(path.join(root, 'js/ui/model-ui.js') + '?t=' + Date.now());
+  ok(typeof mod.setupModelPanel === 'function', 'model panel exports setupModelPanel');
+
+  // No hardcoded accuracy anywhere in the UI: the panel must read the file.
+  const ui = fs.readFileSync(path.join(root, 'js/ui/model-ui.js'), 'utf8');
+  ok(/modelInfo/.test(ui), 'the panel reads metrics from the model, not from a constant');
+  ok(!/\b8[0-9]\.[0-9]\s*%/.test(ui), 'no accuracy percentage is hardcoded in the UI');
+}
+
 console.log('Glyph safety');
 {
   // U+26F6 renders as tofu in the headless font stacks and on some

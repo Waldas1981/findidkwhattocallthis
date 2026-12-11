@@ -1180,6 +1180,7 @@ function startMapLoop() {
 
 import { setupScanner } from './ui/scanner.js';
 import { setupResection } from './ui/resection-ui.js';
+import { setupModelPanel } from './ui/model-ui.js';
 
 function setupNav() {
   const burger = $('#navBurger'), drawer = $('#navDrawer');
@@ -1197,6 +1198,7 @@ function boot() {
   setupNav();
   setupScanner();
   setupResection();
+  setupModelPanel();
   setupHuntInputs();
   setupTabs();
   setupSlime();
