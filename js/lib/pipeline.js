@@ -385,10 +385,24 @@ export function analyseImage(img, opts = {}) {
       const p = merged;
       if (p.pos || p.blockPos) {
         report.provenance = 'overlay';
-        // Exact coordinates were on screen. Confidence is high but not
-        // 1.0, because OCR can still misread a digit.
-        const base = 0.90 + Math.min(0.08, (best.conf || 0.5) * 0.09);
-        report.confidence = Math.min(0.99, base);
+        /*
+          Confidence has to track how well we actually READ the text, not
+          just that a number came out the far end. A parser will happily
+          match digits in a low-quality OCR pass over a texture, and
+          presenting that as a 93% exact position is the worst thing this
+          tool could do.
+        */
+        const read = best.conf || 0;
+        const base = 0.90 + Math.min(0.08, read * 0.09);
+        // Below ~0.6 mean character confidence we are guessing at digits.
+        const penalty = read < 0.6 ? Math.max(0, (0.6 - read) / 0.6) : 0;
+        report.confidence = Math.max(0, Math.min(0.99, base * (1 - penalty)));
+        if (penalty > 0) {
+          report.warnings.push(
+            `The coordinate text was read at only ${(read * 100).toFixed(0)}% character confidence — ` +
+            'verify the numbers against the original image before travelling to them.'
+          );
+        }
         const c = p.pos || p.blockPos;
         report.exact = {
           x: Math.round(c.x * 1000) / 1000,
@@ -411,14 +425,16 @@ export function analyseImage(img, opts = {}) {
         // recognisable characters. Noise blobs classify at low confidence.
         report.provenance = 'text-only';
         report.confidence = 0.1;
-        report.warnings.push('Characters were detected but no position. This is not a coordinate overlay.');
+        report.warnings.push('Characters were detected but they did not parse as a position.');
       } else {
         report.provenance = 'none';
         report.confidence = 0;
-        report.warnings.push('No coordinate text found. The image has no legible F3/HUD overlay.');
+        // Deliberately NOT phrased as an F3 failure. A plain gameplay
+        // screenshot is the normal case, not a defect.
+        report.warnings.push('No coordinate readout in this frame — analysing the scene itself.');
       }
     } else {
-      report.warnings.push('No coordinate text found. The image has no legible F3/HUD overlay.');
+      report.warnings.push('No coordinate readout in this frame — analysing the scene itself.');
     }
   }
 
@@ -561,16 +577,50 @@ export function analyseImage(img, opts = {}) {
   /* ---- final verdict ---- */
   report.ok = true;
   if (!report.exact) {
-    // Be explicit about the ceiling here. This is the part most tools lie about.
-    report.verdict = {
-      kind: 'estimated',
-      headline: 'No coordinates recoverable from this image',
-      detail:
-        'A screenshot without a coordinate overlay cannot be converted into a world position. ' +
-        'The world is procedurally infinite and locally self-similar: many positions render identical pixels. ' +
-        'Re-capture with F3 open (F3 + H in some versions) or with a minimap mod that prints XYZ.',
-      confidence: 0,
-    };
+    /*
+      The screenshot produced no coordinate readout. That is the NORMAL
+      case — but it is not a null result. Build the verdict out of what
+      the scene actually gave us, in descending order of usefulness, and
+      only state the hard limit once those are on the table.
+    */
+    const found = [];
+    if (report.celestialFix) found.push('heading');
+    if (report.groundFocal && report.groundFocal.ok) found.push('field of view');
+    if (report.terrain && report.terrain.horizon && report.terrain.horizon.ok) found.push('camera pitch');
+    if (report.terrain && report.terrain.time && report.terrain.time.ok) found.push('time of day');
+    if (report.terrain && report.terrain.water && report.terrain.water.found) found.push('water');
+    if (report.terrain && report.terrain.vegetation && report.terrain.vegetation.found) found.push('vegetation');
+
+    const kind = found.length ? 'partial' : 'estimated';
+    let headline;
+    let detail;
+
+    if (report.celestialFix) {
+      const cf = report.celestialFix;
+      headline = cf.ambiguous
+        ? `Heading: ${cf.candidates[0]}° or ${cf.candidates[1]}°`
+        : `Heading: ${cf.bearing.toFixed(1)}°`;
+      detail =
+        `Recovered from the ${cf.kind || 'sun'} in the sky. The sun's elevation of ` +
+        `${cf.elevation.toFixed(1)}° also places the world at ${cf.time ? cf.time.phase : 'a known time of day'}. ` +
+        (cf.ambiguous
+          ? 'Two headings fit because a rising and a setting sun share an elevation. Give the time of day to settle it. '
+          : '') +
+        'Heading is one degree of freedom; your X/Z position needs landmarks to pin down.';
+    } else if (found.length) {
+      headline = `Scene read: ${found.join(', ')}`;
+      detail =
+        `The scene itself yielded ${found.length} signal${found.length === 1 ? '' : 's'}, but no heading and no ` +
+        'landmark bearings, so X/Z is still underdetermined. Add two known landmarks in the panel below to close it.';
+    } else {
+      headline = 'Not enough scene structure to solve this frame';
+      detail =
+        'No sun, no readable horizon, and no landmark references. A procedurally generated world is locally ' +
+        'self-similar — many positions render identical pixels — so this frame genuinely does not contain a ' +
+        'position. A wider shot with sky and horizon, or any two known landmarks, will.';
+    }
+
+    report.verdict = { kind, headline, detail, confidence: report.confidence || 0 };
   } else if (report.provenance === 'overlay') {
     report.verdict = {
       kind: 'exact',
@@ -599,8 +649,28 @@ export function reportToText(r) {
   L.push('BASEHUNT image analysis');
   L.push(`image: ${r.image.width}x${r.image.height}`);
   if (r.exact) L.push(`position: ${r.exact.x}, ${r.exact.y ?? '?'}, ${r.exact.z}`);
-  else L.push('position: not recoverable');
-  L.push(`confidence: ${(r.confidence * 100).toFixed(1)}%`);
+
+  // Lead with what the scene DID yield. "not recoverable" on its own
+  // reads as a total failure when the engine may have pulled a heading,
+  // a pitch and a time of day out of the frame.
+  if (r.celestialFix) {
+    const cf = r.celestialFix;
+    L.push(`heading: ${cf.ambiguous ? `${cf.candidates[0]}° or ${cf.candidates[1]}° (ambiguous)` : `${cf.bearing.toFixed(1)}°`}`);
+    L.push(`sun elevation: ${cf.elevation.toFixed(1)}°${cf.time ? ` (${cf.time.phase})` : ''}`);
+  } else {
+    L.push('heading: not available (no sun or moon in frame)');
+  }
+  if (r.terrain) {
+    if (r.terrain.horizon && r.terrain.horizon.ok) L.push(`horizon: row ${r.terrain.horizon.row} of ${r.image.height}`);
+    if (r.terrain.time && r.terrain.time.ok) L.push(`time of day: ${r.terrain.time.phase}`);
+    if (r.terrain.water && r.terrain.water.found) L.push(`water: ${(r.terrain.water.fraction * 100).toFixed(0)}% of the ground`);
+    if (r.terrain.vegetation && r.terrain.vegetation.found) L.push(`vegetation: ${(r.terrain.vegetation.fraction * 100).toFixed(0)}%`);
+  }
+  if (r.groundFocal && r.groundFocal.ok) {
+    L.push(`focal length: ${r.groundFocal.focal.toFixed(0)} px (fov ${r.groundFocal.fovV.toFixed(1)}°)`);
+  }
+  if (!r.exact) L.push('position: needs two known landmarks — open the resection panel');
+  L.push(`confidence in an exact position: ${(r.confidence * 100).toFixed(1)}%`);
   L.push(`provenance: ${r.provenance}`);
   if (r.coordinates) {
     const c = r.coordinates;
@@ -608,6 +678,12 @@ export function reportToText(r) {
     if (c.facing) L.push(`facing: ${c.facing}${c.yaw != null ? ` (${c.yaw}°)` : ''}`);
     if (c.seed) L.push(`seed on screen: ${c.seed}`);
     if (c.dimension) L.push(`dimension: ${c.dimension}`);
+  }
+  if (r.inference && r.inference.length) {
+    L.push('scene signals:');
+    for (const st of r.inference) {
+      L.push(`  ${st.ok ? 'yes' : 'no '} ${st.label}: ${st.detail}`);
+    }
   }
   if (r.geometry && r.geometry.ok) {
     L.push(`fov: ~${r.geometry.fovV.toFixed(1)}° (r2 ${r.geometry.r2.toFixed(2)})`);

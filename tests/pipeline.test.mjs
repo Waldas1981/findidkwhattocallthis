@@ -94,9 +94,15 @@ console.log('Honesty: no overlay, no coordinates');
   ok(rep.ok === true, 'pipeline completes without crashing');
   ok(rep.exact === undefined, 'no coordinates are invented');
   ok(rep.confidence === 0, 'confidence is exactly 0');
-  ok(rep.verdict.kind === 'estimated', 'verdict is marked estimated');
-  ok(/cannot be converted into a world position/i.test(rep.verdict.detail),
-    'verdict explains why coordinates are impossible');
+  // The verdict must LEAD with what the scene yielded, and only state the
+  // hard limit after that. It must never blame the absence of an F3 menu.
+  ok(rep.verdict.kind === 'estimated' || rep.verdict.kind === 'partial',
+    `verdict kind is ${rep.verdict.kind}`);
+  ok(rep.verdict.headline.length > 0, 'verdict has a headline');
+  ok(!/F3|HUD|overlay/i.test(rep.verdict.headline + ' ' + rep.verdict.detail),
+    'verdict does not blame a missing overlay');
+  ok(/landmark|self-similar|signal/i.test(rep.verdict.detail),
+    'verdict names what would actually close the gap');
   ok(rep.provenance === 'none', 'provenance recorded as none');
 }
 
@@ -191,9 +197,12 @@ console.log('Report text export');
   const rep = analyseImage(makeScreenshot({ overlay: 'XYZ: 10 / 20 / 30' }), { seed: '99' });
   const txt = reportToText(rep);
   ok(/position: 10, 20, 30/.test(txt), 'export contains the position');
-  ok(/confidence:/.test(txt), 'export contains confidence');
+  ok(/confidence/.test(txt), 'export contains confidence');
   const none = reportToText(analyseImage(makeScreenshot({}), {}));
-  ok(/not recoverable/.test(none), 'export is honest when nothing was found');
+  // The export must report the scene read, not just a bare failure.
+  ok(/heading:/.test(none), 'export reports the heading line even when absent');
+  ok(/landmark/.test(none), 'export points at the resection path');
+  ok(!/F3\/HUD/.test(none), 'export does not blame a missing overlay');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

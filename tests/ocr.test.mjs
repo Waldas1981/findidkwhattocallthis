@@ -308,5 +308,28 @@ console.log('Edge profile + alignment');
   ok(align.vertical === 0, 'no vertical edges in pure horizontal bands');
 }
 
+console.log('Bare-triple guard: OCR noise must not become a position');
+{
+  // A smooth sky gradient OCRs to a long run of zeroes. Before this guard
+  // the parser accepted it as the block position (0, 0, 0) and the
+  // pipeline reported it at 93% confidence — a fabricated coordinate,
+  // which is the single worst failure this tool can have.
+  const noise = parseCoordinates('0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0');
+  ok(noise.blockPos === null, 'a zero run is not a position');
+  ok(noise.coordsSource === null, 'no source claimed for a zero run');
+
+  ok(parseCoordinates('0 0 0').blockPos === null, 'exactly 0 0 0 is rejected');
+  ok(parseCoordinates('5 5 5').blockPos === null, 'an all-identical triple is rejected');
+  ok(parseCoordinates('100 -900 200').blockPos === null, 'an impossible Y is rejected');
+
+  // Genuine triples must still parse.
+  const real = parseCoordinates('123 64 -789');
+  ok(real.blockPos && real.blockPos.x === 123 && real.blockPos.y === 64 && real.blockPos.z === -789,
+    'a genuine triple still parses');
+  const neg = parseCoordinates('-40 120 900');
+  ok(neg.blockPos && neg.blockPos.x === -40 && neg.blockPos.z === 900,
+    'a negative X triple still parses');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
