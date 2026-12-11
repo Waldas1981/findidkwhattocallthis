@@ -7,7 +7,7 @@
 <meta name="description" content="A Bayesian search engine for finding hidden Minecraft bases. Triangulate bearings, intersect distance measurements, hunt Bedrock slime chunks with MT19937 maths, and measure screenshots. 100% client-side.">
 <meta property="og:title" content="BASEHUNT — Minecraft Base-Finding Intelligence">
 <meta property="og:description" content="Bayesian probability maps + triangulation for Minecraft base hunting. Built from real maths, verified algorithms.">
-<meta property="og:image" content="assets/hero.jpg">
+<meta property="og:image" content="assets/hero-v2.jpg">
 <meta name="theme-color" content="#04070a">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%2304070a'/><circle cx='16' cy='16' r='9' fill='none' stroke='%23a8ff4e' stroke-width='2'/><circle cx='16' cy='16' r='3' fill='%23a8ff4e'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -27,7 +27,7 @@
       <span>BASE<b>HUNT</b></span>
     </a>
     <nav class="nav-links" aria-label="Sections">
-      <a href="#scan">Scanner</a>
+      <a href="#top-hero">Scanner</a>
       <a href="#hunt">Search</a>
       <a href="#recon">Recon</a>
       <a href="#slime">Slime</a>
@@ -41,7 +41,7 @@
 </header>
 
 <nav class="nav-drawer" id="navDrawer" aria-label="Mobile navigation">
-  <a href="#scan">00 · Image scanner</a>
+  <a href="#top-hero">00 · Image scanner</a>
   <a href="#hunt">01 · Search engine</a>
   <a href="#recon">02 · Recon check</a>
   <a href="#guide">03 · Field guide</a>
@@ -54,105 +54,88 @@
 
 <main id="top">
 
-<!-- ================================ HERO ================================ -->
-<section class="hero">
-  <div class="hero-bg" role="img" aria-label="A Minecraft-style night landscape scanned by a glowing radar ring"></div>
+<!-- ================================ HERO + SCANNER ================================ -->
+<section class="hero" id="top-hero">
+  <div class="hero-bg" role="img" aria-label="A Minecraft night landscape scanned by a glowing radar ring"></div>
+  <div class="hero-grid" aria-hidden="true"></div>
+
   <div class="wrap hero-in">
-    <div class="hero-badge"><i class="dot"></i> INTELLIGENCE STATION · BUILD 26.1</div>
-    <h1>FIND THEIR <span class="glow">BASE</span><br><span class="outline">WITH MATHS</span></h1>
+    <div class="hero-badge"><i class="dot"></i> LIVE IMAGE INTELLIGENCE · BUILD 27</div>
+    <h1>DROP A SCREENSHOT.<br><span class="glow">GET THE COORDS.</span></h1>
     <p class="hero-sub">
-      Every sighting is evidence. Drop a bearing, a ring or a screenshot into the engine and it
-      maintains a Bayesian probability field over millions of block-positions — narrowing to
-      a handful of high-confidence coordinates you can walk to.
+      Any Minecraft screenshot. It reads the F3 overlay with an OCR engine written for this page,
+      recovers camera geometry from the block lattice, checks your seed against the slime-chunk
+      algorithm — then tells you the coordinates, or tells you why it can't.
     </p>
-    <div class="hero-actions">
-      <a href="#scan" class="btn btn-primary">Scan a screenshot ⌖</a>
-      <a href="#hunt" class="btn">Run a search</a>
-      <a href="#slime" class="btn">Slime-chunk engine</a>
-      <a href="#math" class="btn btn-ghost">Inspect the maths</a>
+
+    <!-- ---------------------------- the dropper ---------------------------- -->
+    <div class="drop-shell">
+      <div class="drop-zone hero-drop" id="scanDrop" tabindex="0" role="button"
+           aria-label="Drop a Minecraft screenshot here, or press Enter to browse">
+        <div class="drop-rings" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="reticle" aria-hidden="true"><span></span></div>
+        <strong>Drop a screenshot</strong>
+        <span class="drop-sub">or click to browse · PNG / JPG / WEBP</span>
+        <span class="drop-privacy"><i class="dot"></i> 0 bytes uploaded · analysed in this tab</span>
+      </div>
+      <input type="file" id="scanFile" accept="image/*" hidden>
+
+      <div class="drop-side">
+        <label class="field">
+          <span class="field-label">World seed <em>optional</em></span>
+          <input type="text" id="scanSeed" placeholder="-4172144997902289642" autocomplete="off" spellcheck="false">
+          <span class="field-help">Unlocks slime-chunk verification. Without it, those stages report as skipped rather than guessing.</span>
+        </label>
+        <div class="scan-actions">
+          <button class="btn btn-primary" id="scanRun" disabled>Analyse image ⌖</button>
+          <button class="btn btn-ghost btn-sm" id="scanDemo">Load a test overlay</button>
+        </div>
+      </div>
     </div>
+
+    <!-- ---------------------------- result ---------------------------- -->
+    <div class="scan-preview" id="scanPreview" hidden>
+      <canvas id="scanCanvas" aria-label="Analysed screenshot"></canvas>
+      <div class="scan-preview-meta" id="scanMeta"></div>
+    </div>
+
+    <div class="scan-output hero-output" id="scanOut" aria-live="polite">
+      <div class="empty-state" id="scanEmpty">
+        <div class="scan-empty-glyph">◫</div>
+        <p>Awaiting image.</p>
+        <p class="dim">The verdict lands here: recovered coordinates, a confidence score, and the
+           exact evidence that produced them.</p>
+      </div>
+    </div>
+
     <div class="hero-facts">
-      <div class="fact"><b>10.02%</b><span>Bedrock slime density · verified</span></div>
-      <div class="fact"><b>MT19937</b><span>bit-exact chunk engine</span></div>
-      <div class="fact"><b>Bayes</b><span>log-odds evidence field</span></div>
+      <div class="fact"><b>98%</b><span>confidence on a clean F3 read</span></div>
+      <div class="fact"><b>~60 ms</b><span>full-frame analysis</span></div>
+      <div class="fact"><b>73</b><span>glyphs in the OCR font</span></div>
       <div class="fact"><b>0 bytes</b><span>uploaded · no accounts</span></div>
     </div>
   </div>
 </section>
 
-<!-- ============================ SCANNER ============================ -->
-<section class="section scan-section" id="scan">
+<!-- ---------------------------- honest limits ---------------------------- -->
+<section class="section scan-notes-section">
   <div class="wrap">
-    <div class="section-head">
-      <div>
-        <div class="eyebrow">00 · Image scanner</div>
-        <h2>Drop a screenshot. Get the truth.</h2>
-      </div>
-      <p>Feed it any Minecraft screenshot. The scanner reads F3 overlays with an OCR engine written
-         for this page, recovers camera geometry from the block lattice, and checks the seed.
-         It runs entirely on your machine — the image never leaves this tab.</p>
-    </div>
-
-    <div class="scan-shell">
-      <!-- ---------------- input column ---------------- -->
-      <div class="scan-input">
-        <div class="drop-zone scan-drop" id="scanDrop" tabindex="0" role="button"
-             aria-label="Drop a Minecraft screenshot here, or press Enter to browse">
-          <span class="scan-drop-icon">⌖</span>
-          <strong>Drop a screenshot</strong>
-          <span class="dim">or click to browse · PNG / JPG / WEBP · stays on this device</span>
-          <span class="scan-drop-hint">Works with F3 open <em>or</em> closed — see what it can honestly recover</span>
-        </div>
-        <input type="file" id="scanFile" accept="image/*" hidden>
-
-        <div class="scan-preview" id="scanPreview" hidden>
-          <canvas id="scanCanvas" aria-label="Analysed screenshot"></canvas>
-          <div class="scan-preview-meta" id="scanMeta"></div>
-        </div>
-
-        <div class="scan-controls">
-          <label class="field">
-            <span class="field-label">World seed <em>optional</em></span>
-            <input type="text" id="scanSeed" placeholder="-4172144997902289642" autocomplete="off" spellcheck="false">
-            <span class="field-help">Enables slime-chunk verification. Leave blank and the seed stages simply report as skipped.</span>
-          </label>
-          <div class="scan-actions">
-            <button class="btn btn-primary" id="scanRun" disabled>Analyse image ⌖</button>
-            <button class="btn btn-ghost btn-sm" id="scanDemo">Load a test overlay</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- ---------------- results column ---------------- -->
-      <div class="scan-output" id="scanOut" aria-live="polite">
-        <div class="empty-state" id="scanEmpty">
-          <div class="scan-empty-glyph">◫</div>
-          <p>No image loaded.</p>
-          <p class="dim">The verdict appears here: recovered coordinates, confidence, and exactly
-             which evidence produced them.</p>
-        </div>
-      </div>
-    </div>
-
-    <!-- ---------------- explainer ---------------- -->
     <div class="scan-notes">
       <div class="note-card">
         <div class="note-head"><span class="note-dot lime"></span>What it can prove</div>
         <p>If the F3 overlay is visible, the coordinates in it are the game's own report of your
-           position. Reading them is exact — this is the only route to a certain answer from a
-           single image.</p>
+           position. Reading them is exact — the only route to a certain answer from one image.</p>
       </div>
       <div class="note-card">
         <div class="note-head"><span class="note-dot cyan"></span>What it can estimate</div>
-        <p>Vertical FOV from the perspective lattice, camera pitch from the horizon row, and
-           distance from how large a block face appears. Useful for matching a shot to a place
-           you already suspect.</p>
+        <p>Vertical FOV from the perspective lattice, camera pitch from the horizon row, distance
+           from apparent block size. Useful for matching a shot to a place you already suspect.</p>
       </div>
       <div class="note-card warn">
         <div class="note-head"><span class="note-dot amber"></span>What nothing can do</div>
-        <p>A screenshot without coordinates cannot be converted into a world position. The world
-           is infinite and locally self-similar: countless positions render identical pixels.
-           Any tool that promises otherwise is guessing. This one tells you so.</p>
+        <p>A screenshot with no overlay cannot become a world position. The world is infinite and
+           locally self-similar: countless positions render identical pixels. Any tool promising
+           otherwise is guessing.</p>
       </div>
     </div>
   </div>

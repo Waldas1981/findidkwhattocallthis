@@ -1,6 +1,6 @@
 # BASEHUNT ⛏⌖
 
-**A Minecraft base-finding intelligence station, built on real maths.**
+**Drop a Minecraft screenshot. Get the coordinates — or an honest reason why not.**
 
 Triangulate bearings, intersect distance rings, hunt Bedrock slime chunks with a bit-exact
 Mersenne Twister, and measure screenshots with perspective geometry. Everything runs
@@ -14,9 +14,9 @@ client-side — no accounts, no uploads, no tracking, no telemetry.
 
 ## What it does
 
-### 0 · Image scanner — drop a screenshot, get a verdict
+### 0 · Image scanner — the opening screen
 
-The first section on the page. Drop any Minecraft screenshot (or press **Load a test overlay**)
+Drop any Minecraft screenshot straight into the hero (or press **Load a test overlay**)
 and a full analysis pipeline runs **in the browser**. Nothing is uploaded; the file is read with
 `FileReader`, decoded locally, and analysed on a canvas.
 

@@ -251,7 +251,7 @@ console.log('Image scanner');
   const scanner = await import(path.join(root, 'js/ui/scanner.js') + '?t=' + Date.now());
   ok(typeof scanner.setupScanner === 'function', 'scanner module exports setupScanner');
 
-  for (const sel of ['#scan', '#scanDrop', '#scanFile', '#scanRun', '#scanSeed', '#scanDemo', '#scanCanvas', '#scanOut']) {
+  for (const sel of ['#top-hero', '#scanDrop', '#scanFile', '#scanRun', '#scanSeed', '#scanDemo', '#scanCanvas', '#scanOut']) {
     ok(!!window.document.querySelector(sel), `DOM node present: ${sel}`);
   }
 
