@@ -801,3 +801,47 @@ footer { padding: 48px 0 40px; font-size: 12.5px; color: var(--dim); }
 .reticle span::after { top: 50%; left: 0; height: 1px; width: 11px; transform: translateY(-50%); }
 @keyframes reticle-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .reticle::before { animation: none; } }
+
+/* =========================================================================
+   RESECTION — landmark solver
+   ========================================================================= */
+.resection-section { position: relative; }
+.lm-head, .lm-row {
+  display: grid;
+  grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr) 30px;
+  gap: 6px;
+  align-items: center;
+}
+.lm-head {
+  font-family: var(--mono); font-size: 8.5px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--dim); padding: 0 2px 6px;
+}
+.lm-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.lm-row input {
+  background: rgba(4, 8, 11, 0.9); border: 1px solid var(--line);
+  color: var(--text); font-family: var(--mono); font-size: 12px;
+  padding: 8px 9px; width: 100%; min-width: 0; transition: .15s;
+}
+.lm-row input::placeholder { color: var(--dim); }
+.lm-row input:focus {
+  outline: none; border-color: var(--lime);
+  box-shadow: 0 0 0 2px rgba(94,255,170,.12);
+}
+.lm-del {
+  background: transparent; border: 1px solid var(--line); color: var(--dim);
+  font-size: 15px; line-height: 1; cursor: pointer; height: 100%; min-height: 30px;
+  transition: .15s;
+}
+.lm-del:hover { color: var(--red); border-color: rgba(255,95,126,.5); background: rgba(255,95,126,.08); }
+
+.lm-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.lm-inputs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  padding-top: 14px; border-top: 1px solid var(--line); margin-bottom: 16px;
+}
+@media (max-width: 560px) { .lm-inputs { grid-template-columns: 1fr; } }
+
+.resection-notes {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px; margin-top: 18px;
+}

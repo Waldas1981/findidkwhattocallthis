@@ -51,6 +51,61 @@ the ceiling honestly and still extracts everything that *is* recoverable:
 
 Recovered coordinates come with a copy-ready `/tp @s x y z` command.
 
+### 0b · Reading a screenshot with no F3 overlay
+
+Most screenshots people actually have are plain gameplay shots. There is
+no coordinate line, no chunk dump, no seed. The engine still mines them,
+using physics rather than text.
+
+| Signal | What it yields | Module |
+|---|---|---|
+| Sun or moon position | Exact camera **heading** (with a flagged 180° morning/evening ambiguity) | `js/lib/astro.js` |
+| Horizon row | Camera **pitch** — the horizon sits at `H/2 − f·tan(pitch)` | `js/lib/structure.js` |
+| Ground-cell foreshortening | **Focal length** and vertical FOV, from `v_k = horizon + f·h_cam/k` | `js/lib/structure.js` |
+| Sky luminance and warmth | Time-of-day prior, so the compass can drop the 180° ambiguity | `js/lib/structure.js` |
+| Water / vegetation colour | Scene profile, used to weight the prior | `js/lib/structure.js` |
+| Two or more known landmarks | **Exact X/Z** by resection, with a conditioning number | `js/lib/resection.js` |
+| Three or more landmarks | Least-squares fix with a 95% error ellipse | `js/lib/resection.js` |
+
+**Why the sun gives an exact bearing.** Minecraft renders a perfect
+vertical circle through the zenith with no axial tilt, so the sun *always*
+rises due east and sets due west — its world azimuth is exactly 90° or
+270°, never anything else ([minecraft.wiki](https://minecraft.wiki/w/Sun)).
+Project the sun's pixel into camera space with the known focal length and
+pitch, compute its apparent elevation, and the heading falls out of a
+single right triangle:
+
+```text
+tan(bearing − cameraYaw) = x_cam / depth      (x_cam, depth from the camera basis)
+```
+
+Measured accuracy on synthetic frames with full ground truth: **1.0° of
+heading, 0.0° of sun elevation**, across a spread of poses.
+
+**Why the answer is sometimes two headings, and why that is honest.** A
+rising and a setting sun reach the same elevation twice a day, so one
+frame genuinely cannot distinguish morning from evening. The engine
+returns *both* candidates and says so. Supply the time of day, or let the
+warmth estimator pick the basin, and it collapses to one.
+
+**Why a bare landscape still cannot give coordinates.** Heading is one
+degree of freedom. Position is two more, and a landscape with no
+recognisable landmark constrains neither of them. The engine says this
+plainly instead of inventing a number. Add two known landmarks and the
+position becomes exactly determined — that is the resection panel.
+
+**Resection conditioning.** Two landmarks fix your position to the
+intersection of two rays. That intersection is ill-conditioned when the
+rays are nearly parallel, i.e. when you are almost in line with the two
+landmarks. The solver reports `1/sin θ` as a condition number:
+
+| Condition | Meaning |
+|---|---|
+| `< 2` | Excellent — rays nearly perpendicular |
+| `< 5` | Good |
+| `< 12` | Weak — expect tens of blocks of error |
+| `≥ 12` | Unusable — the solver refuses |
+
 ### 1 · Search engine (Bayesian probability map)
 Every sighting is evidence. Each fact becomes a **likelihood ratio**, summed in
 **log-odds** across a 150×150 grid:
@@ -124,6 +179,12 @@ and `netlify.toml` are included; for GitHub Pages just serve the repo root.
 ---
 
 ## Tests
+
+```bash
+npm test          # 260 assertions, no browser needed
+npm run test:browser   # 65 more, in jsdom with native canvas
+```
+
 
 ```bash
 npm test                        # 147 unit tests: slime + geometry + OCR + pipeline + Bayes

@@ -284,6 +284,44 @@ console.log('Image scanner');
   ok(/0\.0%/.test(blankText), 'blank image confidence is 0.0%');
 }
 
+console.log('Landmark resection UI');
+{
+  const mod = await import(path.join(root, 'js/ui/resection-ui.js') + '?t=' + Date.now());
+  ok(typeof mod.setupResection === 'function', 'resection module exports setupResection');
+
+  for (const sel of ['#resection', '#lmRows', '#lmAdd', '#lmSolve', '#lmDemo', '#lmFocal', '#lmYaw', '#lmOut']) {
+    ok(!!window.document.querySelector(sel), `DOM node present: ${sel}`);
+  }
+  ok(window.document.querySelectorAll('#lmRows .lm-row').length >= 2,
+    'two landmark rows exist by default');
+
+  // Worked example must produce a real fix with numbers in it.
+  window.document.querySelector('#lmDemo').dispatchEvent(new window.Event('click', { bubbles: true }));
+  await wait(120);
+  const out = window.document.querySelector('#lmOut');
+  const txt = out.textContent;
+  ok(/FIX/i.test(txt), 'demo produces a fix');
+  const coords = txt.match(/(-?\d+\.\d+)\s*\/\s*(-?\d+\.\d+)/);
+  ok(coords != null, `coordinates rendered (${coords ? coords[0] : 'none'})`);
+  if (coords) {
+    const x = parseFloat(coords[1]), z = parseFloat(coords[2]);
+    ok(Number.isFinite(x) && Number.isFinite(z), 'coordinates parse as finite numbers');
+    ok(Math.abs(x) < 100000 && Math.abs(z) < 100000, `coordinates are plausible (${x}, ${z})`);
+  }
+
+  // Degenerate input must be refused, not answered.
+  const rows = window.document.querySelectorAll('#lmRows .lm-row');
+  rows.forEach((row) => {
+    row.querySelector('.lm-x').value = '0';
+    row.querySelector('.lm-z').value = '0';
+    row.querySelector('.lm-px').value = '0';
+  });
+  window.document.querySelector('#lmSolve').dispatchEvent(new window.Event('click', { bubbles: true }));
+  await wait(80);
+  const badTxt = window.document.querySelector('#lmOut').textContent;
+  ok(/collinear|no fix|singular/i.test(badTxt), 'degenerate landmarks are refused with a reason');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (errors.length) console.log('runtime errors:', errors);
 process.exit(fail ? 1 : 0);

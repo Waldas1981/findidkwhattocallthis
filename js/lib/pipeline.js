@@ -42,6 +42,11 @@ import {
   fovFromFocal, focalFromFov, gridAlignment, toGraySafe,
 } from './vision.js';
 import { isJavaSlimeChunk, parseSeed } from './slime.js';
+import {
+  detectCelestial, solveYawFromSun, sunState, ticksFromElevation, sunAzimuth,
+} from './astro.js';
+import { solveFromBearings, solveLeastSquares, observationsFromPixels, bearingBetween } from './resection.js';
+import { terrainProfile, focalFromGroundPlane, findHorizon } from './structure.js';
 
 /* ---------- tunables, all in one place ---------- */
 
@@ -430,6 +435,114 @@ export function analyseImage(img, opts = {}) {
     } else {
       report.stages.push({ name: 'View geometry', status: 'unavailable', detail: g.reason });
     }
+  }
+
+  /* ---- stage 2b: no-overlay inference ---- */
+  if (geometry) {
+    const terr = terrainProfile(img);
+    report.terrain = terr;
+    const stages = [];
+
+    if (terr.horizon.ok) {
+      stages.push({
+        key: 'horizon', label: 'Horizon',
+        detail: `row ${terr.horizon.row} of ${img.height} · strength ${terr.horizon.strength.toFixed(1)}`,
+        ok: true,
+      });
+    } else {
+      stages.push({ key: 'horizon', label: 'Horizon', detail: terr.horizon.reason, ok: false });
+    }
+
+    if (terr.time.ok) {
+      stages.push({
+        key: 'time', label: 'Time of day',
+        detail: `${terr.time.phase} (luminance ${terr.time.luminance}, warmth ${terr.time.warmth})`,
+        ok: true,
+      });
+    }
+
+    if (terr.water.found) stages.push({ key: 'water', label: 'Water', detail: `${(terr.water.fraction * 100).toFixed(0)}% of the ground`, ok: true });
+    if (terr.vegetation.found) stages.push({ key: 'veg', label: 'Vegetation', detail: `${(terr.vegetation.fraction * 100).toFixed(0)}% green`, ok: true });
+
+    /* -- celestial compass -- */
+    const sky = detectCelestial(img);
+    report.celestial = sky;
+    if (sky.found) {
+      // Focal length: prefer a measured one, else assume the default FOV.
+      const assumedFocal = img.height / (2 * Math.tan((70 * Math.PI) / 180 / 2));
+      // Camera pitch from the horizon row.
+      // Convention (verified against cameraBasis): positive pitch = looking
+      // DOWN, and looking down puts the horizon ABOVE the frame centre.
+      //   horizon_y = H/2 - f·tan(pitch)  =>  pitch = atan((H/2 - horizon_y)/f)
+      const camPitch = terr.horizon.ok
+        ? Math.atan((img.height / 2 - terr.horizon.row) / assumedFocal) * (180 / Math.PI)
+        : 0;
+      const sol = solveYawFromSun({
+        sunX: sky.x, sunY: sky.y,
+        cx: img.width / 2, cy: img.height / 2,
+        focal: assumedFocal, pitch: camPitch,
+      });
+      if (sol) {
+        report.celestialFix = {
+          ...sol,
+          pitch: camPitch,
+          kind: sky.kind,
+          note: sol.ambiguous
+            ? 'Two headings are equally likely (morning vs evening). Supply the time of day to pick one.'
+            : 'Heading recovered from the sun position.',
+        };
+        stages.push({
+          key: 'compass', label: `Sun compass (${sky.kind})`,
+          detail: sol.ambiguous
+            ? `heading ${sol.candidates[0]}° or ${sol.candidates[1]}° (ambiguous)`
+            : `heading ${sol.bearing.toFixed(1)}° · sun elevation ${sol.elevation.toFixed(1)}°`,
+          ok: true,
+        });
+      } else {
+        stages.push({ key: 'compass', label: 'Sun compass', detail: 'solver could not converge', ok: false });
+      }
+    } else {
+      stages.push({
+        key: 'compass', label: 'Sun compass',
+        detail: sky.reason || 'no sun or moon visible in the sky region', ok: false,
+      });
+    }
+
+    /* -- focal length from the ground plane -- */
+    const { gray, w, h } = toGraySafe(img);
+    let th = 128;
+    {
+      const hist = new Uint32Array(256);
+      for (let i = 0; i < gray.length; i++) hist[gray[i] | 0]++;
+      let total = gray.length, sum = 0;
+      for (let i = 0; i < 256; i++) sum += i * hist[i];
+      let sumB = 0, wB = 0, bestVar = -1;
+      for (let t = 0; t < 256; t++) {
+        wB += hist[t]; if (!wB) continue;
+        const wF = total - wB; if (!wF) break;
+        sumB += t * hist[t];
+        const mB = sumB / wB, mF = (sum - sumB) / wF;
+        const v = wB * wF * (mB - mF) * (mB - mF);
+        if (v > bestVar) { bestVar = v; th = t; }
+      }
+    }
+    const mask = new Uint8Array(w * h);
+    for (let i = 0; i < gray.length; i++) mask[i] = gray[i] > th ? 1 : 0;
+    const prof = rowBoundaryProfile(mask, w, h);
+    const rows = pickBoundaryRows(prof, { minGap: Math.max(3, h * 0.008), frac: 0.55 });
+    const focalEst = focalFromGroundPlane(rows, h, { camHeight: 1.62 });
+    if (focalEst.ok) {
+      report.groundFocal = focalEst;
+      stages.push({
+        key: 'focal', label: 'Ground-plane focal length',
+        detail: `${focalEst.focal.toFixed(0)} px → vertical FOV ${focalEst.fovV.toFixed(1)}° (R² ${focalEst.r2.toFixed(2)}, ${focalEst.boundaries} cells)`,
+        ok: true,
+      });
+    } else {
+      stages.push({ key: 'focal', label: 'Ground-plane focal length', detail: focalEst.reason, ok: false });
+    }
+
+    report.inference = stages;
   }
 
   /* ---- stage 3: seed ---- */

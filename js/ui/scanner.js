@@ -274,6 +274,58 @@ function renderVerdict(report, mount) {
     card.appendChild(wrap);
   }
 
+  /* ---- celestial heading: the overlay-free path ---- */
+  if (report.celestialFix) {
+    const cf = report.celestialFix;
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'padding:0 16px 16px';
+    const head = document.createElement('div');
+    head.className = 'ev-key';
+    head.style.marginBottom = '8px';
+    head.textContent = 'Heading from the sky';
+    wrap.appendChild(head);
+
+    const card2 = document.createElement('div');
+    card2.className = 'conf-note';
+    const amb = cf.ambiguous;
+    const main = amb
+      ? `Two headings fit this sun position: <code>${cf.candidates[0]}°</code> or <code>${cf.candidates[1]}°</code>.`
+      : `Camera heading <code>${cf.bearing.toFixed(1)}°</code>.`;
+    card2.innerHTML = main + ` The sun sits at <code>${cf.elevation.toFixed(1)}°</code> above the horizon, ` +
+      `which places the world in <code>${cf.time ? cf.time.phase : 'an unknown part of'}</code> the day.`;
+    wrap.appendChild(card2);
+
+    if (amb) {
+      const why = document.createElement('div');
+      why.className = 'scan-warn';
+      why.textContent = 'Why two? A rising and a setting sun pass through the same elevation twice a day. '
+        + 'Give the solver the time of day — or tick "rising" — and it collapses to one heading.';
+      wrap.appendChild(why);
+    }
+    card.appendChild(wrap);
+  }
+
+  /* ---- inference stages: what was mined from the image ---- */
+  if (report.inference && report.inference.length) {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'padding:0 16px 16px';
+    const head = document.createElement('div');
+    head.className = 'ev-key';
+    head.style.marginBottom = '8px';
+    head.textContent = 'Without an overlay';
+    wrap.appendChild(head);
+    const list = document.createElement('div');
+    list.className = 'stages';
+    for (const st of report.inference) {
+      const row = document.createElement('div');
+      row.className = `stage ${st.ok ? 'done' : 'skip'}`;
+      row.innerHTML = `<span class="stage-ico">${st.ok ? '✓' : '–'}</span><span><span class="stage-name">${st.label}</span> — <span class="stage-detail">${st.detail}</span></span>`;
+      list.appendChild(row);
+    }
+    wrap.appendChild(list);
+    card.appendChild(wrap);
+  }
+
   /* ---- stages ---- */
   if (report.stages && report.stages.length) {
     const wrap = document.createElement('div');
