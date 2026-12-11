@@ -845,3 +845,7 @@ footer { padding: 48px 0 40px; font-size: 12.5px; color: var(--dim); }
   display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 12px; margin-top: 18px;
 }
+
+/* Inline SVG icon that replaces the tofu-prone U+26F6 reticle. */
+.ico-reticle { vertical-align: -1px; margin-left: 4px; }
+.btn-primary .ico-reticle { stroke-width: 1.6; }
