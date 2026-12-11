@@ -8,6 +8,7 @@
    ============================================================ */
 
 import { analyseDrawing, analyseBox, TOOLS, focalFromVerticalFov } from '../lib/annotate.js';
+import { scanImage, sceneComposition } from '../lib/regions.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -20,6 +21,9 @@ const state = {
   focal: 733,
   camYaw: 0,
   showGrid: false,
+  imgData: null,      // the pixels, so the vision scan can read them
+  found: [],          // objects the scan put boxes around
+  scanning: false,
 };
 
 const COLORS = {
@@ -35,6 +39,38 @@ function ctxOf() {
 }
 
 /** Repaint the overlay from the mark list. Cheap: a few dozen marks. */
+/**
+ * Run the vision pass over the whole image.
+ *
+ * This is the "look at the picture" button: it segments the frame, keeps
+ * the things that are actually things, and boxes each one with its name
+ * and measured size.
+ */
+export function runVisionScan() {
+  if (!state.imgData) {
+    const out = el('annoOut');
+    if (out) out.innerHTML = '<div class="scan-warn">Load an image first — there is nothing to look at.</div>';
+    return { ok: false, reason: 'no image' };
+  }
+  state.scanning = true;
+  const cam = { focal: state.focal };
+  const res = scanImage(state.imgData, null, { camera: cam, maxObjects: 12 });
+  state.scanning = false;
+
+  if (!res.ok) {
+    const out = el('annoOut');
+    if (out) out.innerHTML = `<div class="scan-warn">${res.reason}</div>`;
+    return res;
+  }
+
+  state.found = res.objects;
+  // Switch to the scan view: a found object is not a user mark, so it is
+  // kept in its own list and repainted from there.
+  repaint();
+  renderReadout();
+  return res;
+}
+
 /** Fast repaint during a drag: only the box layer changes. */
 function renderBoxOverlay() {
   repaint();
@@ -126,6 +162,39 @@ export function repaint() {
     ctx.stroke();
   }
 
+  // Objects the vision scan found, each boxed and named.
+  for (const o of state.found) {
+    const b = o.box;
+    const w = b.x2 - b.x1, h = b.y2 - b.y1;
+    // Confidence drives the border: solid when sure, dashed when not.
+    ctx.strokeStyle = o.confidence > 0.6 ? '#8ef2b0' : '#f2c46b';
+    ctx.lineWidth = 2;
+    ctx.setLineDash(o.confidence > 0.6 ? [] : [5, 4]);
+    ctx.strokeRect(b.x1, b.y1, w, h);
+    ctx.setLineDash([]);
+
+    // Corner ticks so the box reads as a measuring frame.
+    const t = Math.min(16, w / 4, h / 4);
+    ctx.strokeStyle = 'rgba(142,242,176,.55)';
+    ctx.lineWidth = 1;
+    [[b.x1, b.y1, 1, 1], [b.x2, b.y1, -1, 1], [b.x1, b.y2, 1, -1], [b.x2, b.y2, -1, -1]]
+      .forEach(([cx0, cy0, sx0, sy0]) => {
+        ctx.beginPath();
+        ctx.moveTo(cx0 + sx0 * t, cy0); ctx.lineTo(cx0, cy0); ctx.lineTo(cx0, cy0 + sy0 * t);
+        ctx.stroke();
+      });
+
+    // Label plate above the box.
+    const label = o.kind;
+    ctx.font = '600 11px ui-monospace, monospace';
+    const tw = ctx.measureText(label).width;
+    const ly = Math.max(0, b.y1 - 18);
+    ctx.fillStyle = 'rgba(6,10,13,.88)';
+    ctx.fillRect(b.x1, ly, tw + 12, 17);
+    ctx.fillStyle = o.confidence > 0.6 ? '#8ef2b0' : '#f2c46b';
+    ctx.fillText(label, b.x1 + 6, ly + 12);
+  }
+
   // Saved measurement boxes, each labelled with what it measured.
   const boxes = (state.boxes || []).slice();
   if (state.dragBox) boxes.push(state.dragBox);
@@ -206,7 +275,11 @@ function renderReadout() {
 
   const p = currentParams();
   const boxes = state.boxes || [];
-  const hasAnything = drawing.landmarks.length || drawing.horizon || drawing.sun || boxes.length;
+  // Scan results count as content. Omitting them here made the empty-state
+  // overwrite the scan read-out on the very next repaint, so the scanner
+  // appeared to find nothing even when it had.
+  const hasAnything = drawing.landmarks.length || drawing.horizon || drawing.sun ||
+    boxes.length || state.found.length;
   if (!hasAnything) {
     out.innerHTML = `<div class="empty-state">
       <div class="scan-empty-glyph">◬</div>
@@ -219,6 +292,53 @@ function renderReadout() {
 
   const res = analyseDrawing(drawing, p);
   out.innerHTML = '';
+
+  /* ---- what the vision pass saw ---- */
+  if (state.found.length) {
+    const head = document.createElement('div');
+    head.className = 'ev-key';
+    head.style.marginBottom = '10px';
+    head.textContent = `Scanner found ${state.found.length} object${state.found.length === 1 ? '' : 's'}`;
+    out.appendChild(head);
+
+    // Composition line: what the frame is mostly made of.
+    const comp = sceneComposition(state.imgData);
+    if (comp.ok && comp.kinds.length) {
+      const mix = comp.kinds.slice(0, 4)
+        .map((k) => `${k.kind} ${(k.fraction * 100).toFixed(0)}%`).join(' · ');
+      const line = document.createElement('div');
+      line.className = 'measure-note';
+      line.style.marginBottom = '12px';
+      line.textContent = `Composition by area: ${mix}`;
+      out.appendChild(line);
+    }
+
+    state.found.forEach((o, i) => {
+      const m = o.measurement;
+      const card = document.createElement('div');
+      card.className = 'measure-card';
+      let html = `<div class="measure-title">Object ${i + 1} · ${o.kind}` +
+        ` <span style="color:${o.confidence > 0.6 ? 'var(--lime)' : 'var(--amber)'}">` +
+        `${(o.confidence * 100).toFixed(0)}%</span></div>`;
+      html += `<div class="measure-row"><span>Box</span><code>${Math.round(o.widthPx)}×${Math.round(o.heightPx)} px</code></div>`;
+      html += `<div class="measure-row"><span>Fills its box</span><code>${(o.fill * 100).toFixed(0)}%</code></div>`;
+      if (m && m.angular) {
+        html += `<div class="measure-row"><span>Angular size</span><code>${m.angular.thetaH.toFixed(1)}° × ${m.angular.thetaV.toFixed(1)}°</code></div>`;
+      }
+      if (m && m.atGroundSize) {
+        html += `<div class="measure-row"><span>Distance</span><code>${m.atGroundSize.distance.toFixed(1)} blocks</code></div>`;
+        html += `<div class="measure-row win"><span>Size</span><code>${m.atGroundSize.blocksWide.toFixed(1)} × ${m.atGroundSize.blocksTall.toFixed(1)} blocks</code></div>`;
+        if (m.snap && m.snap.plausible) {
+          html += `<div class="measure-row"><span>Whole blocks</span><code>${m.snap.blocks}</code></div>`;
+        }
+      } else if (m) {
+        html += `<div class="measure-row dim"><span>Distance</span><code>not on the ground</code></div>`;
+        html += `<div class="measure-note">${m.groundReason || 'box does not meet the ground plane'}</div>`;
+      }
+      card.innerHTML = html;
+      out.appendChild(card);
+    });
+  }
 
   /* ---- measurement boxes come first: they answer "how big is that?" ---- */
   if (boxes.length) {
@@ -360,6 +480,16 @@ function renderReadout() {
 }
 
 function setTool(key) {
+  // "scan" is an ACTION, not a drawing mode: clicking it runs the vision
+  // pass immediately and leaves the previous tool armed, because after
+  // scanning you usually want to keep drawing.
+  if (key === 'scan') {
+    runVisionScan();
+    const hint = el('annoHint');
+    const t = TOOLS.find((x) => x.key === 'scan');
+    if (hint && t) hint.textContent = t.hint;
+    return;
+  }
   state.tool = key;
   state.pending = null;
   document.querySelectorAll('#annoTools .tool-btn').forEach((b) => {
@@ -421,6 +551,7 @@ export function setupAnnotate() {
     clearBtn.addEventListener('click', () => {
       state.marks = [];
       state.boxes = [];
+      state.found = [];
       state.pending = null;
       state.dragBox = null;
       repaint();
@@ -532,10 +663,22 @@ export function resetForImage(imgData, width, height) {
     cv.width = width || (imgData ? imgData.width : 0);
     cv.height = height || (imgData ? imgData.height : 0);
   }
+  // Keep the pixels: the vision scan has to read them, and re-deriving
+  // them from the canvas would lose the original frame's colour.
+  state.imgData = imgData || null;
+  state.found = [];
   state.marks = [];
   state.pending = null;
   state.width = cv ? cv.width : 0;
   state.height = cv ? cv.height : 0;
+  // Default the focal length from the actual frame and the slider.
+  if (state.height) {
+    const fovSel = el('annoFov');
+    const fovV = fovSel ? parseFloat(fovSel.value) : 70;
+    state.focal = focalFromVerticalFov(fovV, state.height);
+    const fEl = el('annoFocal');
+    if (fEl) fEl.value = state.focal.toFixed(0);
+  }
   repaint();
   renderReadout();
 }

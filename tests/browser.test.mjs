@@ -424,7 +424,90 @@ async function checkResearch() {
 }
 
 
+/* ---- vision scan: boxes drawn around everything it sees ---- */
+async function checkVisionScan() {
+  const doc = window.document;
+
+  // The scan action must be offered as a tool.
+  const tools = [...doc.querySelectorAll('#annoTools button')].map((b) => b.textContent.trim());
+  ok(tools.some((t) => /scan/i.test(t)), `a scan tool is offered (${tools.join(', ')})`);
+
+  const { resetForImage, runVisionScan, repaint } =
+    await import(path.join(root, 'js/ui/annotate-ui.js') + '?t=' + Date.now());
+  const { focalFromVerticalFov } =
+    await import(path.join(root, 'js/lib/annotate.js') + '?t=' + Date.now());
+
+  const W = 1600, H = 859;
+  const c = createCanvas(W, H);
+  const x = c.getContext('2d', { willReadFrequently: true });
+  const hz = Math.round(H * 0.55);
+  x.fillStyle = '#7FA8D8'; x.fillRect(0, 0, W, hz);
+  x.fillStyle = '#91BD59'; x.fillRect(0, hz, W, H - hz);
+
+  const focal = focalFromVerticalFov(70, H);
+  const d = 8, px = focal / d, yb = H / 2 + (focal * 1.62) / d;
+  x.fillStyle = '#7F7F7F'; x.fillRect(W / 2 - px, yb - 4 * px, 2 * px, 4 * px);
+
+  resetForImage(x.getImageData(0, 0, W, H), W, H);
+
+  const res = runVisionScan();
+  ok(res && res.ok === true, 'scan completes');
+  ok(res.count >= 1, `scan found an object (${res.count})`);
+
+  const out = doc.querySelector('#annoOut');
+  const txt = out ? out.textContent : '';
+  ok(/Scanner found/i.test(txt), 'read-out reports what the scanner found');
+  ok(/Stone/i.test(txt), `read-out names the object (got: ${txt.slice(0, 70)})`);
+  ok(/blocks/i.test(txt), 'read-out reports a size in blocks');
+
+  // The overlay must actually be painted.
+  const cv = doc.querySelector('#annoCanvas');
+  ok(cv != null, 'overlay canvas exists');
+  if (cv) {
+    /*
+      The harness backs each jsdom canvas with a native one, but sizing is
+      only synced when getContext is called. resetForImage() set width and
+      height on the jsdom element alone, so the native store was still
+      900x648 and every box landed off its edge. Sync them before sampling.
+    */
+    const native = getCanvas('annoCanvas');
+    native.width = cv.width;
+    native.height = cv.height;
+
+    repaint();
+    const ctx = cv.getContext('2d');
+    const o = res.objects[0];
+    /*
+      Sample a CORNER, not an edge midpoint. A 2px stroke centred on a
+      half-pixel boundary can land on either side of it, so the midpoint of
+      an edge is a coin flip; the corner tick is a filled L of several
+      pixels and is unambiguous.
+    */
+    const inked = (px, py) => {
+      const sx = Math.max(0, Math.min(cv.width - 1, Math.round(px)));
+      const sy = Math.max(0, Math.min(cv.height - 1, Math.round(py)));
+      return ctx.getImageData(sx, sy, 1, 1).data[3] > 0;
+    };
+    const corners = [
+      [o.box.x1, o.box.y1], [o.box.x2, o.box.y1],
+      [o.box.x1, o.box.y2], [o.box.x2, o.box.y2],
+    ];
+    ok(corners.some(([cx0, cy0]) => inked(cx0, cy0) || inked(cx0 + 1, cy0 + 1) ||
+      inked(cx0 - 1, cy0 - 1) || inked(cx0 + 2, cy0 + 2)),
+      'a box was drawn on the overlay');
+  }
+
+  // An empty frame must not invent objects.
+  const flat = createCanvas(W, H);
+  const fx = flat.getContext('2d', { willReadFrequently: true });
+  fx.fillStyle = '#91BD59'; fx.fillRect(0, 0, W, H);
+  resetForImage(fx.getImageData(0, 0, W, H), W, H);
+  const empty = runVisionScan();
+  ok(empty.ok === true && empty.count === 0, 'a flat frame yields no objects');
+}
+
 await checkResearch();
+await checkVisionScan();
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (errors.length) console.log('runtime errors:', errors);
