@@ -14,6 +14,43 @@ client-side — no accounts, no uploads, no tracking, no telemetry.
 
 ## What it does
 
+### 0 · Image scanner — drop a screenshot, get a verdict
+
+The first section on the page. Drop any Minecraft screenshot (or press **Load a test overlay**)
+and a full analysis pipeline runs **in the browser**. Nothing is uploaded; the file is read with
+`FileReader`, decoded locally, and analysed on a canvas.
+
+**What it can and cannot prove.** This distinction is the whole design:
+
+| Evidence in the image | What the scanner reports | Confidence |
+|---|---|---|
+| F3 / HUD overlay with XYZ | Exact X, Y, Z + biome, facing, chunk | 90–99% |
+| `Chunk:` line only | Chunk known, block within it unknown (±8) | 60% |
+| Glyphs but no position | Reports chars seen, no coordinates | 10% |
+| Nothing legible | **Refuses** — states no position exists in the image | 0% |
+
+A screenshot without a coordinate overlay **cannot** be converted into a world position. The
+world is procedurally infinite and locally self-similar, so countless positions render identical
+pixels. A tool that promises a coordinate from a landscape photo is guessing. This one reports
+the ceiling honestly and still extracts everything that *is* recoverable:
+
+- **OCR** — a purpose-built engine, no dependencies: 73-glyph 5×7 bitmap font, Otsu
+  thresholding, 8-connected component labelling, line grouping by vertical overlap,
+  **baseline-relative** glyph rasterisation (so a hyphen is not smeared into a solid block),
+  punctuation classified by **position** (a dot on the baseline is a period; one at x-height
+  is a colon), colon-dot merging, and diacritic reattachment (an `i` renders as stem + dot and
+  the dot must be folded back or `Biome` reads as `Bi.ome`).
+- **Geometry** — vertical FOV from the perspective block lattice (adjacent faces give a
+  periodic row spacing proportional to distance; fitting `1/k` recovers focal length),
+  camera pitch from the horizon row, monocular depth from apparent block size, and an affine
+  un-skew that maps an oblique parallelogram back to an axis-aligned square.
+- **Seed** — optional. Supply one and the scanner verifies the slime-chunk lattice at the
+  recovered position and renders the surrounding 9×9 map. It does **not** claim to locate an
+  unknown screenshot from a seed alone; a seed narrows *what* you are looking at, never *where*
+  you are.
+
+Recovered coordinates come with a copy-ready `/tp @s x y z` command.
+
 ### 1 · Search engine (Bayesian probability map)
 Every sighting is evidence. Each fact becomes a **likelihood ratio**, summed in
 **log-odds** across a 150×150 grid:
@@ -89,19 +126,21 @@ and `netlify.toml` are included; for GitHub Pages just serve the repo root.
 ## Tests
 
 ```bash
-npm test                        # 51 unit tests: slime + geometry + Bayes
-node tests/browser.test.mjs     # 32 tests: full app in jsdom + native canvas
+npm test                        # 147 unit tests: slime + geometry + OCR + pipeline + Bayes
+node tests/browser.test.mjs     # 50 tests: full app in jsdom + native canvas
 ```
 
 The browser suite boots the real `js/app.js`, drives the hunt engine, recon detector,
 screenshot tools, eye solver and vault, and writes rendered canvases to
-`tests/out-*.png` so the output can be inspected.
+`tests/out-*.png` so the output can be inspected. **197 assertions total.**
 
 | Suite | Covers |
 |---|---|
 | `tests/slime.test.mjs` | MT19937 vectors, Bedrock reference chunks, Java density/48-bit, clusters |
 | `tests/geo.test.mjs` | Yaw conventions, ray×ray, ray×ring intervals, ring×ring, spiral, Bayes peak/entropy/contradiction, detectors |
-| `tests/browser.test.mjs` | Boot, map render, candidates, recon, worked example, slime UI, pitch, eye fix, vault, clipboard |
+| `tests/ocr.test.mjs` | Font integrity, single-glyph classification, full-line OCR at 3–6 px, punctuation, coordinate parsing, linear algebra, lattice FOV, vanishing points, un-skew |
+| `tests/pipeline.test.mjs` | Exact coordinate recovery, glyph-size robustness, no-overlay honesty, chunk-only cap, seed stage, region proposals, geometry refusal, performance |
+| `tests/browser.test.mjs` | Boot, map render, candidates, recon, worked example, slime UI, pitch, eye fix, vault, clipboard, **scanner drop→verdict incl. blank-image honesty** |
 
 ### Verified, not assumed
 
@@ -124,7 +163,7 @@ js/lib/
   bayes.js              posterior grid, zone clustering, next-measurement
   detect.js             clue weights, run analysis, evidence package, signatures
   maprender.js          heatfield + geometry renderer
-tests/                  unit + browser suites
+tests/                  unit + browser suites (197 assertions)
 ```
 
 **Performance:** the heatfield is computed as a typed array and drawn once per change to an
