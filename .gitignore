@@ -1,0 +1,4 @@
+node_modules/
+# test artefacts — regenerate with `node tests/browser.test.mjs`
+tests/out-*.png
+.DS_Store

@@ -1,0 +1,17 @@
+{
+  "name": "basehunt",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minecraft base-finding intelligence: Bayesian search maps, triangulation, screenshot geometry, verified slime-chunk engines.",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 4173 --bind 0.0.0.0",
+    "test": "node tests/slime.test.mjs && node tests/geo.test.mjs",
+    "test:browser": "node tests/browser.test.mjs",
+    "check": "npm test && npm run test:browser"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "jsdom": "^25.0.1"
+  }
+}
