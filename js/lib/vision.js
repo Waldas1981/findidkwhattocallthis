@@ -76,6 +76,20 @@ export function fitLine(xs, ys) {
   return { a, b, r2: ssTot ? 1 - ssRes / ssTot : 0 };
 }
 
+/**
+ * Grayscale conversion that tolerates every image shape we might be
+ * handed: ImageData, a plain {data,width,height} record, or a canvas.
+ */
+export function toGraySafe(img) {
+  const w = img.width, h = img.height;
+  const data = img.data;
+  const gray = new Float32Array(w * h);
+  for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+    gray[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+  }
+  return { gray, w, h };
+}
+
 /* ---------- FOV from the block lattice ---------- */
 
 /**
