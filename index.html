@@ -216,6 +216,95 @@
   </div>
 </section>
 
+
+<!-- ============================ THE MODEL ============================= -->
+<section class="section" id="model">
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">02 · Built here</div>
+        <h2>BASEHUNT's own neural network</h2>
+      </div>
+      <p>Not an API call. Not a wrapper around somebody else's model. This is a
+         multi-head perceptron, specified and trained in this repository, shipped as a
+         9&nbsp;kB file and run in your browser by a forward pass we wrote from scratch.
+         Every number below was measured on held-out data and is re-checked by the
+         test suite on every commit.</p>
+    </div>
+
+    <div class="model-grid">
+      <div class="panel">
+        <div class="panel-head">Architecture <span class="tag">8 → 24 → 16 → 3 HEADS</span></div>
+        <div class="panel-body">
+          <pre class="arch-diagram">      input · 8 features
+              │
+        Dense 24 + ReLU      ┐
+              │              │  shared trunk
+        Dense 16 + ReLU      ┘
+         ┌────┼────────┬─────────────┐
+    biome  dim   time(direct)
+      12     3        3
+    softmax ×3  ·  cross-entropy</pre>
+          <p class="dim" style="margin-top:12px">The time-of-day head reads the sky colour
+             directly rather than through the trunk, because chromatic adaptation — which
+             the trunk needs for biome — removes exactly the colour cast that tells you the
+             time.</p>
+          <div class="ev-row"><span class="ev-key">Parameters</span><span class="ev-val"><code id="mParams">—</code></span></div>
+          <div class="ev-row"><span class="ev-key">Weights file</span><span class="ev-val"><code>8.5 kB</code></span></div>
+          <div class="ev-row"><span class="ev-key">Trained</span><span class="ev-val"><code id="mWhen">—</code></span></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">Measured accuracy <span class="tag">HELD-OUT</span></div>
+        <div class="panel-body">
+          <table class="metric-table">
+            <thead>
+              <tr><th>Head</th><th>Network</th><th>Nearest</th><th>Majority</th></tr>
+            </thead>
+            <tbody id="mTable">
+              <tr><td colspan="4" class="dim">Loading measured metrics…</td></tr>
+            </tbody>
+          </table>
+          <p class="dim" style="margin-top:12px">
+            <em>Nearest</em> is a nearest-centroid classifier and <em>majority</em> always
+            guesses the most common label. A model that cannot beat both is not doing
+            anything worth shipping, and the trainer refuses to write the file.
+          </p>
+          <div class="conf-note" id="mNote">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <div class="panel-head">Live demo <span class="tag">RUNS IN THIS TAB</span></div>
+      <div class="panel-body">
+        <p class="dim">Drag any Minecraft screenshot here. The network classifies the ground
+           in a grid of cells and reports the vote as a distribution — a forest full of grass
+           patches genuinely contains more than one biome, and collapsing that into a single
+           label would be a prettier answer and a worse one.</p>
+        <label class="drop-zone" id="aiDrop" for="aiFile">
+          <input type="file" id="aiFile" accept="image/*" hidden>
+          <span class="drop-glyph"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg></span>
+          <span class="drop-title">Drop a screenshot, or click to choose</span>
+          <span class="drop-sub">nothing leaves your browser — the model runs locally</span>
+        </label>
+        <div id="aiOut"></div>
+      </div>
+    </div>
+
+    <div class="note-card" style="margin-top:16px">
+      <div class="note-head"><span class="note-dot amber"></span>What this model can and cannot do</div>
+      <p>It identifies <strong>biome and dimension from the colour of the ground</strong>, and
+         time of day from the colour of the sky. It was trained on a forward model of
+         Minecraft's rendering equation, so its accuracy is a statement about that model —
+         not about every shader pack, resource pack or custom biome in existence.
+         It does <strong>not</strong> find your coordinates. Biome is a hint about where you are,
+         never a position, and the scanner says so.</p>
+    </div>
+  </div>
+</section>
+
 <!-- =============================== HUNT ================================ -->
 <section class="section" id="hunt">
   <div class="wrap">

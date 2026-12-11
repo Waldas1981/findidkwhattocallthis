@@ -106,6 +106,90 @@ landmarks. The solver reports `1/sin θ` as a condition number:
 | `< 12` | Weak — expect tens of blocks of error |
 | `≥ 12` | Unusable — the solver refuses |
 
+### 0c · BASEHUNT's own neural network
+
+There is no API call and no vendored model here. The site ships a
+multi-head perceptron that was specified, trained and verified in this
+repository, and runs in your browser through a forward pass written from
+scratch in `js/lib/nn.js`.
+
+```text
+      input · 8 features
+            │
+      Dense 24 + ReLU      ┐  shared trunk
+            │              │
+      Dense 16 + ReLU      ┘
+       ┌────┼────────────┬──────────────────┐
+     biome  dimension   time (direct input)
+       12        3             3
+     softmax ×3   ·   cross-entropy
+```
+
+892 parameters, 8.5 kB of weights, trained in nine seconds.
+
+**Measured on held-out data** (1000 examples drawn from a seed that never
+appears in training; the test suite re-runs this split and fails if the
+shipped weights stop reproducing it):
+
+| Head | Network | Nearest-centroid | Majority |
+|---|---|---|---|
+| Biome | **84.3%** | 67.5% | 7.7% |
+| Dimension | **99.1%** | 78.0% | 79.6% |
+| Time of day | 100% | 100% | 34.8% |
+
+The trainer refuses to write the weights file unless the network beats
+both baselines on the heads where learning is non-trivial. The time head
+deliberately reports a **tie**: once you know the sky colour the time is
+nearly determined, so a centroid classifier already scores 100% and the
+network adds nothing there. Saying so is more useful than claiming a win.
+
+#### The physics that makes it possible
+
+Minecraft does not store a colour per biome. It looks the biome up in a
+256×256 colormap keyed by `(temperature, downfall)` and multiplies the
+block's greyscale texture by that tint:
+
+```text
+rendered = gamma( tint(biome) · texture_shade · light )
+```
+
+In linear light, scaling by a grey shade does not move the chromaticity
+at all, so chromaticity is invariant to texture mottling. But it is *not*
+invariant to coloured light — and this is the crux:
+
+| Condition | Lighting shift | Class separation | Verdict |
+|---|---|---|---|
+| Raw chromaticity, warm light | 0.109 | 0.029 | hopeless |
+| After von Kries adaptation | 2.5×10⁻³ | 0.029 | **41× margin** |
+
+So each pixel's illuminant is estimated from the sky and divided out in
+linear light before the network sees it. There is a comment in
+`js/lib/synth.js` explaining why the trainer applies the *same* function
+the runtime does: the two drifting apart produced a model that scored
+84% offline and 25% on real frames, with no error raised anywhere.
+
+#### One correction worth recording
+
+The obvious guess is that sunset warms the ground. It does not.
+
+> “Light is completely monochromatic and cannot be truly colored.”
+> “sky light in the Overworld daytime is white.”
+> “at night brightness is reduced to about 17% and is shaded blue.”
+> — [minecraft.wiki/w/Light](https://minecraft.wiki/w/Light)
+
+A sunset turns the **sky** orange and leaves the **ground** neutral. The
+first version of this model had that backwards, which is precisely why it
+scored 3/12 on rendered frames. Corrected, it scores 11/12 biomes and
+12/12 times of day on the same test.
+
+#### What it cannot do
+
+It identifies biome and dimension from the ground, and time of day from
+the sky. It does **not** find coordinates. Biome narrows a search; it
+never fixes a position, and the UI says so rather than implying
+otherwise. Accuracy is a statement about the built-in forward rendering
+model, not about every shader pack or resource pack in existence.
+
 ### 1 · Search engine (Bayesian probability map)
 Every sighting is evidence. Each fact becomes a **likelihood ratio**, summed in
 **log-odds** across a 150×150 grid:
@@ -181,8 +265,9 @@ and `netlify.toml` are included; for GitHub Pages just serve the repo root.
 ## Tests
 
 ```bash
-npm test          # 260 assertions, no browser needed
-npm run test:browser   # 65 more, in jsdom with native canvas
+npm test               # 323 assertions, no browser needed
+npm run test:browser   # 81 more, in jsdom with native canvas
+npm run train          # retrain the network, rewrite the weights file
 ```
 
 
