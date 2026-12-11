@@ -40,6 +40,7 @@ export const TOOLS = [
   { key: 'sun', label: 'Sun or moon', hint: 'Click the centre of the sun or moon' },
   { key: 'measure', label: 'Measure', hint: 'Click two points to read the angle between them' },
   { key: 'box', label: 'Size a shape', hint: 'Drag a box around a shape to measure it in blocks' },
+  { key: 'scan', label: 'Scan image', hint: 'The scanner finds everything it can see, boxes each one and measures it' },
 ];
 
 /**
