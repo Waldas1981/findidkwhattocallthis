@@ -4,25 +4,26 @@
    ========================================================================= */
 
 :root {
-  --bg: #04070a;
-  --bg-2: #070c11;
-  --panel: rgba(10, 16, 22, 0.82);
-  --panel-solid: #0a1016;
-  --line: rgba(146, 255, 87, 0.16);
-  --line-strong: rgba(146, 255, 87, 0.38);
-  --lime: #a8ff4e;
-  --lime-dim: #6fce1f;
-  --cyan: #46e3ff;
-  --amber: #ffb454;
-  --red: #ff5470;
-  --text: #e8f2ea;
-  --muted: #8ba097;
-  --dim: #5a6d64;
+  --bg: #05070d;
+  --bg-2: #080d16;
+  --panel: rgba(11, 17, 28, 0.82);
+  --panel-solid: #0b111c;
+  --line: rgba(94, 255, 170, 0.15);
+  --line-strong: rgba(94, 255, 170, 0.36);
+  --lime: #5effaa;
+  --lime-dim: #24c97a;
+  --cyan: #56e7ff;
+  --violet: #9b8cff;
+  --amber: #ffc46b;
+  --red: #ff5f7e;
+  --text: #eaf4ef;
+  --muted: #8fa5a0;
+  --dim: #5b6f72;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --r: 4px;
   --shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.9);
-  --glow: 0 0 24px rgba(168, 255, 78, 0.28);
+  --glow: 0 0 28px rgba(94, 255, 170, 0.30);
 }
 
 * { box-sizing: border-box; }
@@ -114,14 +115,14 @@ code, kbd, pre, .mono { font-family: var(--mono); }
 .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); }
 .hero-bg {
   position: absolute; inset: 0;
-  background: url("../assets/hero.jpg") center 30% / cover no-repeat;
-  opacity: 0.55;
-  mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 92%);
+  background: url("../assets/hero-v2.jpg") center 42% / cover no-repeat;
+  opacity: 0.85;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 96%);
   transform: scale(1.02);
 }
 .hero-bg::after {
   content: ""; position: absolute; inset: 0;
-  background: linear-gradient(90deg, var(--bg) 4%, transparent 55%, rgba(4, 7, 10, 0.55) 100%);
+  background: linear-gradient(90deg, rgba(5,7,13,.96) 0%, rgba(5,7,13,.62) 38%, rgba(5,7,13,.30) 66%, rgba(5,7,13,.42) 100%);
 }
 .hero-in { position: relative; padding: clamp(72px, 12vw, 150px) 0 clamp(48px, 7vw, 72px); }
 .hero-badge {
@@ -642,3 +643,161 @@ footer { padding: 48px 0 40px; font-size: 12.5px; color: var(--dim); }
 .note-dot.cyan { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
 .note-dot.amber { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
 .note-card p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
+
+/* =========================================================================
+   BUILD 27 — opening screen: dropper first
+   ========================================================================= */
+
+/* grid overlay behind the hero */
+.hero-grid {
+  position: absolute; inset: 0; pointer-events: none; opacity: .5;
+  background-image:
+    linear-gradient(rgba(94,255,170,.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(94,255,170,.055) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(760px 520px at 50% 22%, #000 20%, transparent 78%);
+  -webkit-mask-image: radial-gradient(760px 520px at 50% 22%, #000 20%, transparent 78%);
+}
+.hero { position: relative; overflow: hidden; }
+.hero-in { position: relative; z-index: 2; }
+
+/* headline gets more room and a tighter optical rhythm */
+.hero h1 {
+  font-size: clamp(34px, 6.2vw, 76px);
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+  margin: 18px 0 16px;
+}
+.hero-sub { max-width: 62ch; font-size: clamp(14px, 1.15vw, 16.5px); line-height: 1.68; }
+
+/* ---------- the dropper ---------- */
+.drop-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 16px;
+  margin: 30px 0 0;
+  align-items: stretch;
+}
+@media (max-width: 900px) { .drop-shell { grid-template-columns: 1fr; } }
+
+.hero-drop {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; padding: 40px 24px; min-height: 190px;
+  border: 1px dashed var(--line-strong);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(94,255,170,.075), transparent 62%),
+    rgba(6, 12, 18, 0.72);
+  overflow: hidden;
+  transition: border-color .18s, background .18s, transform .18s;
+  text-align: center;
+}
+.hero-drop::before {
+  /* corner ticks, like a viewfinder */
+  content: ""; position: absolute; inset: 12px; pointer-events: none;
+  background:
+    linear-gradient(var(--lime), var(--lime)) left top / 16px 1px no-repeat,
+    linear-gradient(var(--lime), var(--lime)) left top / 1px 16px no-repeat,
+    linear-gradient(var(--lime), var(--lime)) right top / 16px 1px no-repeat,
+    linear-gradient(var(--lime), var(--lime)) right top / 1px 16px no-repeat,
+    linear-gradient(var(--lime), var(--lime)) left bottom / 16px 1px no-repeat,
+    linear-gradient(var(--lime), var(--lime)) left bottom / 1px 16px no-repeat,
+    linear-gradient(var(--lime), var(--lime)) right bottom / 16px 1px no-repeat,
+    linear-gradient(var(--lime), var(--lime)) right bottom / 1px 16px no-repeat;
+  opacity: .5; transition: opacity .18s;
+}
+.hero-drop:hover, .hero-drop:focus-visible, .hero-drop.over {
+  border-color: var(--lime);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(94,255,170,.15), transparent 66%),
+    rgba(9, 18, 26, 0.9);
+}
+.hero-drop:hover::before, .hero-drop.over::before { opacity: 1; }
+.hero-drop.over { transform: scale(1.006); }
+.hero-drop:focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
+
+/* concentric radar sweep behind the icon */
+.drop-rings { position: absolute; inset: 0; pointer-events: none; display: grid; place-items: center; }
+.drop-rings i {
+  position: absolute; border: 1px solid rgba(94,255,170,.16); border-radius: 50%;
+  width: 120px; height: 120px; animation: ring-pulse 4s ease-out infinite;
+}
+.drop-rings i:nth-child(2) { animation-delay: 1.33s; }
+.drop-rings i:nth-child(3) { animation-delay: 2.66s; }
+@keyframes ring-pulse {
+  0% { transform: scale(.45); opacity: .85; }
+  70% { opacity: .12; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .drop-rings i { animation: none; opacity: .18; } }
+
+.hero-drop .scan-drop-icon {
+  position: relative; font-size: 34px; color: var(--lime);
+  filter: drop-shadow(0 0 16px rgba(94,255,170,.6));
+}
+.hero-drop strong {
+  position: relative; font-family: var(--mono); font-size: 13.5px;
+  letter-spacing: .14em; text-transform: uppercase; color: var(--text);
+}
+.drop-sub { position: relative; font-family: var(--mono); font-size: 10.5px; color: var(--muted); letter-spacing: .04em; }
+.drop-privacy {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  margin-top: 8px; font-family: var(--mono); font-size: 9.5px;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--dim);
+}
+.drop-privacy .dot { width: 5px; height: 5px; background: var(--lime); box-shadow: 0 0 8px var(--lime); }
+
+.drop-side {
+  display: flex; flex-direction: column; justify-content: center; gap: 14px;
+  border: 1px solid var(--line); background: rgba(6, 12, 18, 0.6);
+  padding: 20px;
+}
+.hero-output { margin-top: 16px; min-height: 0; }
+.hero-output .scan-empty { padding: 26px 20px; }
+
+/* ---------- notes band ---------- */
+.scan-notes-section { padding-top: 0; }
+.scan-notes-section .wrap { padding-top: 0; }
+
+/* ---------- refreshed surfaces ---------- */
+.panel, .card, .note-card, .verdict {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.panel { border-radius: 2px; }
+.section-head h2 { letter-spacing: -0.018em; }
+
+/* nav links: tighter, with the new accent */
+.nav-links a { position: relative; transition: color .15s; }
+.nav-links a::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 1px;
+  background: var(--lime); transform: scaleX(0); transform-origin: left;
+  transition: transform .18s ease;
+}
+.nav-links a:hover::after { transform: scaleX(1); }
+
+/* ---------- scan reticle: CSS-only, no glyph dependency ---------- */
+.reticle {
+  position: relative; width: 58px; height: 58px; margin-bottom: 4px;
+  display: grid; place-items: center;
+}
+.reticle::before,
+.reticle::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  border: 1px solid rgba(94, 255, 170, 0.55);
+}
+.reticle::before { animation: reticle-spin 6s linear infinite; border-style: dashed; }
+.reticle::after { inset: 16px; border-color: rgba(94, 255, 170, 0.9); box-shadow: 0 0 18px rgba(94,255,170,.45); }
+.reticle span {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--lime);
+  box-shadow: 0 0 14px var(--lime);
+}
+/* crosshair ticks projecting out of the reticle */
+.reticle span::before,
+.reticle span::after {
+  content: ""; position: absolute; background: rgba(94, 255, 170, 0.55);
+}
+.reticle span::before { left: 50%; top: 0; width: 1px; height: 11px; transform: translateX(-50%); }
+.reticle span::after { top: 50%; left: 0; height: 1px; width: 11px; transform: translateY(-50%); }
+@keyframes reticle-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .reticle::before { animation: none; } }
