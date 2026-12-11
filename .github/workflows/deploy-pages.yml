@@ -1,0 +1,60 @@
+# ============================================================
+# Deploy BASEHUNT to GitHub Pages
+#
+# Why this workflow exists: Pages was previously switched to
+# "workflow" build mode, but the repo contained no usable workflow
+# (a stock static.yml was added to main, then removed), so no
+# deployment ran and the site was unreachable. This validates the
+# test suite, then publishes the static tree.
+# ============================================================
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main, arena/0da90753-findidkwhattocallthis]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests (slime + geometry + Bayes)
+        run: npm test
+
+  deploy:
+    needs: verify
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      # upload-pages-artifact takes ONE directory, so stage exactly the
+      # files the site needs. Keeps node_modules and tests off the CDN.
+      - name: Stage site
+        run: |
+          mkdir -p _site
+          cp -r index.html css js assets _site/
+          echo "staged:"
+          find _site -type f | sort
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
