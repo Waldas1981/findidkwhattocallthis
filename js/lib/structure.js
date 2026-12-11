@@ -162,7 +162,7 @@ export function estimateTimeOfDay(img) {
   if (lum < 45) { phase = 'night'; confidence = 0.55; }
   else if (warm > 0.30) { phase = 'dawn or dusk'; confidence = 0.6; }
   else if (lum > 150) { phase = 'day'; confidence = 0.55; }
-  else { phase = 'overcast or daytime'; confidence = 0.3; }
+  else { phase = 'daylight, flat light'; confidence = 0.3; }
 
   return {
     ok: true, phase, confidence,

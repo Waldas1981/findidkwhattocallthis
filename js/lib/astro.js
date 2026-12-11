@@ -72,6 +72,24 @@ export function ticksFromElevation(elevationDeg) {
   return { rising, setting };
 }
 
+/**
+ * Name the part of the day a tick value falls in.
+ *
+ * Minecraft's clock: 0 = sunrise, 6000 = noon, 12000 = sunset,
+ * 18000 = midnight. These bands are the ones a player would actually
+ * use to describe a screenshot.
+ */
+export function phaseFromTicks(ticks) {
+  const t = ((ticks % DAY_TICKS) + DAY_TICKS) % DAY_TICKS;
+  if (t < 1000) return 'sunrise';
+  if (t < 5000) return 'morning';
+  if (t < 7000) return 'midday';
+  if (t < 11000) return 'afternoon';
+  if (t < 13000) return 'sunset';
+  if (t < 17000) return 'night';
+  return 'late night';
+}
+
 /** Minecraft yaw -> compass bearing. bearing = yaw + 180 (mod 360). */
 export function yawToBearing(yaw) {
   return ((yaw + 180) % 360 + 360) % 360;
@@ -281,7 +299,19 @@ export function solveYawFromSun(p) {
     ambiguous: candidates.length > 1 &&
       Math.abs(((candidates[0].yaw - candidates[1].yaw + 540) % 360) - 180) > 170,
     residual: best.error,
-    time: ticksFromElevation(sunElevation),
+    time: (() => {
+      const ticks = ticksFromElevation(sunElevation);
+      // Without knowing morning from evening we can still name the
+      // ELEVATION band honestly: a low sun is dawn or dusk.
+      const phase = phaseFromTicks(ticks.rising);
+      return {
+        ...ticks,
+        phase,
+        phaseSetting: phaseFromTicks(ticks.setting),
+        // true unless we can rule out the mirror case
+        phaseAmbiguous: candidates.length > 1,
+      };
+    })(),
   };
 }
 

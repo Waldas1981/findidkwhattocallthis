@@ -112,11 +112,16 @@ function fmt(n, digits = 3) {
   return String(r);
 }
 
-function confidenceNote(c) {
-  if (c >= 0.9) return 'Coordinates were read from a coordinate overlay. Treat as exact, but re-check the last digit.';
-  if (c >= 0.5) return 'Partial overlay: the block within the chunk is not known.';
-  if (c > 0) return 'Characters were detected but no usable position.';
-  return 'No coordinate evidence in this image. Nothing was invented.';
+function confidenceNote(c, report) {
+  if (c >= 0.9) return 'Exact position read from the frame. Re-check the last digit against the source image.';
+  if (c >= 0.5) return 'Chunk known, exact block unknown.';
+  if (c > 0) return 'Text was detected but it did not parse as a position.';
+  // Nothing exact — say what the scene DID give us rather than just "zero".
+  if (report && report.celestialFix) return 'No exact position, but the sky gave a real heading. See below.';
+  if (report && report.terrain && report.terrain.horizon && report.terrain.horizon.ok) {
+    return 'No exact position. The scene structure was read — see the signals below.';
+  }
+  return 'Nothing certain in this frame — and nothing invented.';
 }
 
 function renderVerdict(report, mount) {
@@ -167,7 +172,7 @@ function renderVerdict(report, mount) {
   meter.innerHTML = `
     <div class="conf-top"><span>Confidence</span><b>${pct.toFixed(1)}%</b></div>
     <div class="conf-track"><div class="conf-fill ${fillCls}"></div></div>
-    <div class="conf-note">${confidenceNote(report.confidence || 0)}</div>`;
+    <div class="conf-note">${confidenceNote(report.confidence || 0, report)}</div>`;
   body.appendChild(meter);
   card.appendChild(body);
 
@@ -312,7 +317,7 @@ function renderVerdict(report, mount) {
     const head = document.createElement('div');
     head.className = 'ev-key';
     head.style.marginBottom = '8px';
-    head.textContent = 'Without an overlay';
+    head.textContent = 'What the scene gave up';
     wrap.appendChild(head);
     const list = document.createElement('div');
     list.className = 'stages';
@@ -450,7 +455,7 @@ function runAnalysis() {
   state.busy = true;
   if (btn) { btn.disabled = true; btn.textContent = 'Analysing…'; }
   if (out) {
-    out.innerHTML = `<div class="scan-empty"><div class="scan-empty-glyph">◌</div><p>Scanning regions for overlay text…</p></div>`;
+    out.innerHTML = `<div class="scan-empty"><div class="scan-empty-glyph">◌</div><p>Reading the scene — sky, horizon, lattice, terrain, text…</p></div>`;
   }
 
   // Yield a frame so the "Analysing…" state paints before we block.

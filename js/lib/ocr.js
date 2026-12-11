@@ -746,10 +746,30 @@ export function parseCoordinates(text) {
   m = t.match(/(\d+(?:\.\d+)?)\s*fps/i);
   if (m) out.fps = +m[1];
 
-  // Last resort: bare integer triple that looks like a block position
+  /*
+    Last resort: a bare integer triple that looks like a block position.
+
+    This path is dangerous, because an OCR pass over a smooth gradient
+    happily emits long runs of "0 0 0". Two guards:
+
+      * Y must be inside the world's real vertical range. Minecraft's
+        build height spans roughly -64..320; anything outside -256..512
+        is not a position, it is noise.
+      * An all-zero or all-identical triple is rejected outright. The
+        true position (0,0,0) exists but is indistinguishable from a
+        misread, so claiming it would be a lie either way.
+  */
   if (!out.pos && !out.blockPos) {
     m = t.match(/(?:^|\n)\s*(-?\d{1,7})\s+(-?\d{1,4})\s+(-?\d{1,7})(?:\s|$)/);
-    if (m) { out.blockPos = { x: +m[1], y: +m[2], z: +m[3] }; out.coordsSource = 'bare triple'; }
+    if (m) {
+      const x = +m[1], y = +m[2], z = +m[3];
+      const vertical = y >= -256 && y <= 512;
+      const degenerate = (x === 0 && y === 0 && z === 0) || (x === y && y === z);
+      if (vertical && !degenerate) {
+        out.blockPos = { x, y, z };
+        out.coordsSource = 'bare triple';
+      }
+    }
   }
 
   return out;
