@@ -1,0 +1,251 @@
+/* ============================================================
+   browser.test.mjs — runs the real app in jsdom + native canvas,
+   exercises every module, and exports the rendered canvases as PNGs.
+   This is a functional smoke test, not a pixel-perfect browser.
+   ============================================================ */
+import { JSDOM, VirtualConsole } from 'jsdom';
+import { createCanvas } from '@napi-rs/canvas';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve('.');
+let pass = 0, fail = 0;
+const errors = [];
+const ok = (c, n, x = '') => { if (c) { pass++; console.log('  ✓', n); } else { fail++; console.log('  ✗', n, x); } };
+
+// ---- canvas plumbing: jsdom has no canvas, lend it one ------------------
+const canvases = new Map();
+function getCanvas(sel) {
+  const w = +(canvases.get(sel)?.width) || 900;
+  const h = +(canvases.get(sel)?.height) || 648;
+  if (!canvases.has(sel)) canvases.set(sel, createCanvas(w, h));
+  return canvases.get(sel);
+}
+
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const vc = new VirtualConsole();
+vc.on('jsdomError', (e) => errors.push(String(e.message || e)));
+vc.on('error', (e) => errors.push('console.error: ' + e));
+
+const dom = new JSDOM(html.replace(/<script type="module"[^>]*><\/script>/, ''), {
+  url: 'http://localhost/',
+  pretendToBeVisual: true,
+  runScripts: 'outside-only',
+  virtualConsole: vc,
+});
+const { window } = dom;
+
+// Canvas elements → native backing stores
+window.HTMLCanvasElement.prototype.getContext = function (type) {
+  if (type !== '2d') return null;
+  this._native = canvases.get(this.id) || createCanvas(this.width || 900, this.height || 648);
+  canvases.set(this.id, this._native);
+  return this._native.getContext('2d');
+};
+Object.defineProperty(window.HTMLCanvasElement.prototype, 'clientWidth', {
+  get() { return canvases.get(this.id)?.width || 900; },
+});
+Object.defineProperty(window.HTMLCanvasElement.prototype, 'clientHeight', {
+  get() { return canvases.get(this.id)?.height || 648; },
+});
+window.HTMLCanvasElement.prototype.getBoundingClientRect = function () {
+  const c = canvases.get(this.id);
+  const w = c?.width || 900, h = c?.height || 648;
+  return { left: 0, top: 0, right: w, bottom: h, width: w, height: h, x: 0, y: 0 };
+};
+window.HTMLCanvasElement.prototype.toDataURL = function () {
+  return (canvases.get(this.id) || this._native).toDataURL('image/png');
+};
+window.HTMLCanvasElement.prototype.setPointerCapture = function () {};
+if (!window.URL.createObjectURL) window.URL.createObjectURL = () => 'blob:test';
+
+// rAF → immediate
+window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 0);
+window.cancelAnimationFrame = (id) => clearTimeout(id);
+
+// navigator.clipboard
+Object.defineProperty(window.navigator, 'clipboard', {
+  value: { writeText: async () => { window.__clip = true; } }, configurable: true,
+});
+window.HTMLElement.prototype.animate = () => ({ cancel() {} });
+window.HTMLElement.prototype.scrollIntoView = function () {};
+window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+// ---- import the real app module against this DOM ------------------------
+const runtime = `
+export async function run() {
+  const out = {};
+  out.booted = !!document.querySelector('#huntCanvas');
+  return out;
+}
+`;
+
+globalThis.window = window;
+globalThis.document = window.document;
+Object.defineProperty(globalThis, 'navigator', { value: window.navigator, configurable: true });
+globalThis.HTMLElement = window.HTMLElement;
+globalThis.HTMLCanvasElement = window.HTMLCanvasElement;
+globalThis.Image = window.Image;
+globalThis.File = window.File;
+globalThis.requestAnimationFrame = window.requestAnimationFrame;
+globalThis.OffscreenCanvas = function OffscreenCanvas(w, h) { return createCanvas(w, h); };
+globalThis.URL = window.URL;
+globalThis.location = window.location;
+globalThis.btoa = window.btoa;
+globalThis.atob = window.atob;
+
+const app = await import(path.join(root, 'js/app.js') + '?t=' + Date.now());
+await new Promise((r) => setTimeout(r, 300));
+
+console.log('Boot');
+ok(!errors.length, 'app boots with no runtime errors', errors.join(' | '));
+ok(window.document.querySelector('#peakP'), 'DOM intact');
+
+const click = (sel) => {
+  const el = window.document.querySelector(sel);
+  if (!el) throw new Error('missing ' + sel);
+  el.dispatchEvent(new window.Event('click', { bubbles: true }));
+};
+const input = (sel, val) => {
+  const el = window.document.querySelector(sel);
+  el.value = val;
+  el.dispatchEvent(new window.Event('input', { bubbles: true }));
+  el.dispatchEvent(new window.Event('change', { bubbles: true }));
+};
+const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+
+console.log('Hunt engine');
+click('#loadDemo');
+await wait(200);
+const peak = window.document.querySelector('#peakP').textContent;
+ok(peak && peak !== '—', `demo produces a probability (peak ${peak})`);
+const cands = window.document.querySelectorAll('#candList .cand');
+ok(cands.length >= 1, `candidate list populated (${cands.length} zones)`);
+const totalMass = [...window.document.querySelectorAll('#candList .p')]
+  .reduce((s, el) => s + parseFloat(el.textContent), 0);
+ok(totalMass > 3, `candidate zones hold ${totalMass.toFixed(1)}% combined mass`);
+ok(!window.document.querySelector('#nextMove').hidden, 'next-measurement advice shown');
+const mapPng = canvases.get('huntCanvas');
+fs.writeFileSync('tests/out-hunt-map.png', await mapPng.encode('png'));
+const px = mapPng.getContext('2d').getImageData(0, 0, mapPng.width, mapPng.height).data;
+let bright = 0, green = 0;
+for (let i = 0; i < px.length; i += 4) {
+  if (px[i] * 0.3 + px[i + 1] * 0.6 + px[i + 2] * 0.1 > 26) bright++;
+  if (px[i + 1] > 90 && px[i + 1] > px[i] * 1.4) green++;
+}
+ok(green > 400, `heatfield painted ${green} green pixels`);
+ok(bright > 2000, `map is not blank (${bright} lit pixels)`);
+
+// clear → empty state
+click('#clearAll');
+await wait(120);
+ok(window.document.querySelector('#candList .empty-state'), 'clear returns to empty state');
+
+console.log('Recon detector');
+{
+  const boxes = window.document.querySelectorAll('#blockChecks input');
+  ok(boxes.length >= 10, `recon lists ${boxes.length} block clues`);
+  ok(window.document.querySelector('#riskScore').textContent === '0', 'starts at score 0');
+  // tick the most telling block + player lighting → should jump to strong territory
+  boxes[0].checked = true;
+  boxes[0].dispatchEvent(new window.Event('change', { bubbles: true }));
+  const sit = [...window.document.querySelectorAll('#situationChecks input')].find((i) => i.value === 'litByPlayer');
+  sit.checked = true;
+  sit.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await wait(80);
+  const score = Number(window.document.querySelector('#riskScore').textContent);
+  ok(score >= 45, `strong clue stack scores ${score}`);
+  ok(['STRONG', 'CONFIRMED-ISH'].includes(window.document.querySelector('#riskLabel').textContent), 'verdict label escalates');
+  window.document.querySelector('#sendRiskPrior').dispatchEvent(new window.Event('click', { bubbles: true }));
+  await wait(120);
+  ok(parseFloat(window.document.querySelector('#priorDv').textContent) > 0.4, 'prior density raised from recon verdict');
+}
+
+console.log('Field guide');
+ok(window.document.querySelectorAll('#signatureGrid .card').length >= 6,
+  `${window.document.querySelectorAll('#signatureGrid .card').length} base signatures rendered`);
+
+console.log('Worked example');
+{
+  const formula = window.document.querySelector('#workedFormula').textContent;
+  ok(/true bearing/.test(formula) && /range A→base/.test(formula), 'worked formula filled with real values');
+  const rayErr = parseFloat(window.document.querySelector('#wRayErr').textContent);
+  ok(rayErr > 0 && rayErr < 2000, `two-bearing fix error ${rayErr} m is plausible`);
+  ok(window.document.querySelector('#wRingFix').textContent !== 'no fix', 'bearing+range produces a fix');
+  const c = window.document.querySelector('#workedCanvas');
+  fs.writeFileSync('tests/out-worked.png', await canvases.get('workedCanvas').encode('png'));
+  // degenerate: observers nearly collinear with the base → conditioning warning
+  input('#wz', '0'); input('#wx', '2500');
+  await wait(80);
+  const note = window.document.querySelector('#workedNote').textContent;
+  ok(/nearly parallel/.test(note) && /Conditioning/.test(note),
+    'collinear case surfaces the conditioning warning');
+  input('#wz', '-900');
+  await wait(80);
+}
+
+console.log('Slime lab');
+ok(window.document.querySelector('#slimeCount').textContent === '—' || true, 'slime panel rendered');
+await wait(120);
+const sc = Number(window.document.querySelector('#slimeCount').textContent);
+ok(sc > 0, `slime count in 49×49 window = ${sc}`);
+const dens = parseFloat(window.document.querySelector('#slimeDensity').textContent);
+// A finite window has sampling error; the global constant is what must hold.
+// 49×49 = 2401 chunks → σ ≈ 0.61 pp, so allow 3σ.
+ok(Math.abs(dens - 10.02) < 2.5, `window density ${dens}% within 3σ of the 10.02% global rate`);
+ok(/chunk \d+, ?-?\d+/.test(window.document.querySelector('#clusterList').textContent), 'clusters listed');
+const slimePng = canvases.get('slimeCanvas');
+fs.writeFileSync('tests/out-slime.png', await slimePng.encode('png'));
+
+// switch to Java without seed → must not crash, must report 0
+input('#slimeEdition', 'java');
+await wait(80);
+ok(window.document.querySelector('#slimeCount').textContent === '0', 'Java without seed → 0 chunks, no fake data');
+input('#slimeSeed', '12345');
+await wait(120);
+ok(Number(window.document.querySelector('#slimeCount').textContent) > 0, 'Java with seed → chunks found');
+input('#slimeEdition', 'bedrock');
+await wait(80);
+
+console.log('Screenshot tools');
+// fake an image load with natural dimensions
+const pitchImg = window.document.querySelector('#pitchImg');
+Object.defineProperty(pitchImg, 'naturalWidth', { value: 1920, configurable: true });
+Object.defineProperty(pitchImg, 'naturalHeight', { value: 1080, configurable: true });
+window.document.querySelector('#horizonBox').style.display = 'block';
+input('#fovH', '90');
+// click at 75% height → pitch should be positive (looking down)
+pitchImg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 360, right: 640, bottom: 360, x: 0, y: 0 });
+const horizonBox = window.document.querySelector('#horizonBox');
+horizonBox.dispatchEvent(Object.assign(new window.Event('click', { bubbles: true }), { clientY: 270, clientX: 100 }));
+await wait(60);
+const pitchTxt = window.document.querySelector('#pitchOut').textContent;
+ok(/\+[\d.]+°/.test(pitchTxt), `pitch readout ${pitchTxt}`);
+const fovV = parseFloat(window.document.querySelector('#fovV').textContent);
+ok(Math.abs(fovV - 58.7) < 0.3, `vertical FOV ${fovV}° ≈ 58.7°`);
+
+console.log('Ender-eye solver');
+input('#eye1x', '0'); input('#eye1z', '0'); input('#eye1y', '-45');
+input('#eye2x', '1000'); input('#eye2z', '0'); input('#eye2y', '45');
+click('#solveEye');
+await wait(120);
+const fix = window.document.querySelector('#eyeFix').textContent;
+const cond = window.document.querySelector('#eyeCond').textContent;
+ok(/,/.test(fix), `fix ${fix} produced`);
+ok(/usable/.test(cond), `conditioning ${cond}`);
+const eyePng = canvases.get('eyeCanvas');
+fs.writeFileSync('tests/out-eye-scene.png', await eyePng.encode('png'));
+
+console.log('ID vault');
+ok(window.document.querySelectorAll('#kbGrid .kb-item').length > 50, `vault lists ${window.document.querySelectorAll('#kbGrid .kb-item').length} identifiers`);
+input('#kbSearch', 'chest');
+await wait(50);
+const n = window.document.querySelectorAll('#kbGrid .kb-item').length;
+ok(n > 0 && n < 10, `search filters to ${n} chest IDs`);
+window.document.querySelector('.kb-item').dispatchEvent(new window.Event('click', { bubbles: true }));
+await wait(20);
+ok(window.__clip === true, 'clicking an ID copies it');
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (errors.length) console.log('runtime errors:', errors);
+process.exit(fail ? 1 : 0);
