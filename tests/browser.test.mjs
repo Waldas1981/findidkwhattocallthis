@@ -284,6 +284,30 @@ console.log('Image scanner');
   ok(/0\.0%/.test(blankText), 'blank image confidence is 0.0%');
 }
 
+console.log('Draw-to-measure UI');
+{
+  const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  for (const id of ['annoPanel', 'annoCanvas', 'annoTools', 'annoFocal', 'annoYaw', 'annoFov', 'annoOut', 'annoClear', 'annoUndo', 'annoHint']) {
+    ok(src.includes(`id="${id}"`), `annotate node present: #${id}`);
+  }
+  // The overlay must sit on top of the preview, not beside it.
+  ok(/anno-stack/.test(src), 'the drawing canvas is stacked over the screenshot');
+  const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
+  ok(/#annoCanvas[^}]*position:\s*absolute/s.test(css), 'the overlay canvas is absolutely positioned');
+
+  const mod = await import(path.join(root, 'js/ui/annotate-ui.js') + '?t=' + Date.now());
+  ok(typeof mod.setupAnnotate === 'function', 'annotate UI exports setupAnnotate');
+  ok(typeof mod.resetForImage === 'function', 'annotate UI exports resetForImage');
+
+  // The maths module behind it must be importable and correct in-browser.
+  const lib = await import(path.join(root, 'js/lib/annotate.js') + '?t=' + Date.now());
+  ok(typeof lib.analyseDrawing === 'function', 'analyseDrawing is exported');
+  ok(typeof lib.focalFromHorizontalFov === 'function', 'focalFromHorizontalFov is exported');
+
+  const f = lib.focalFromHorizontalFov(90, 1600);
+  ok(Math.abs(f - 800) < 0.01, `90° over 1600 px is f=800 (got ${f.toFixed(2)})`);
+}
+
 console.log('Own-model panel');
 {
   const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');

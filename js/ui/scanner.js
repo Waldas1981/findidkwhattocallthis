@@ -9,6 +9,8 @@
    ============================================================ */
 
 import { analyseImage, reportToText, cropImage } from '../lib/pipeline.js';
+import { loadModel } from '../lib/ai.js';
+import { setupAnnotate, resetForImage } from './annotate-ui.js';
 import { FONT } from '../lib/ocr.js';
 
 /** Maximum dimension we will analyse. Larger images are downscaled. */
@@ -279,6 +281,54 @@ function renderVerdict(report, mount) {
     card.appendChild(wrap);
   }
 
+  /* ---- the trained network's read of the ground ---- */
+  if (report.ai) {
+    const ai = report.ai;
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'padding:0 16px 16px';
+    const head = document.createElement('div');
+    head.className = 'ev-key';
+    head.style.marginBottom = '8px';
+    head.textContent = 'Biome network';
+    wrap.appendChild(head);
+
+    if (!ai.ok) {
+      const w = document.createElement('div');
+      w.className = 'scan-warn';
+      w.textContent = ai.reason;
+      wrap.appendChild(w);
+    } else {
+      const bars = document.createElement('div');
+      bars.className = 'ai-bar';
+      ai.distribution.slice(0, 3).forEach((d, i) => {
+        const row = document.createElement('div');
+        row.className = 'ai-bar-row';
+        row.innerHTML =
+          `<span class="ai-bar-label">${d.label}</span>` +
+          `<span class="ai-bar-track"><span class="ai-bar-fill${i ? ' second' : ''}" style="width:${(d.p * 100).toFixed(1)}%"></span></span>` +
+          `<span class="ai-bar-pct">${(d.p * 100).toFixed(1)}%</span>`;
+        bars.appendChild(row);
+      });
+      wrap.appendChild(bars);
+
+      const facts = document.createElement('div');
+      facts.className = 'evidence';
+      facts.innerHTML =
+        `<div class="ev-row"><span class="ev-key">Dimension</span><span class="ev-val"><code>${ai.dimension.key} · ${(ai.dimension.p * 100).toFixed(0)}%</code></span></div>` +
+        `<div class="ev-row"><span class="ev-key">Time of day</span><span class="ev-val"><code>${ai.time.key} · ${(ai.time.p * 100).toFixed(0)}%</code></span></div>` +
+        `<div class="ev-row"><span class="ev-key">Cells analysed</span><span class="ev-val"><code>${ai.cells.length}</code></span></div>`;
+      wrap.appendChild(facts);
+
+      const note = document.createElement('div');
+      note.className = ai.top.margin > 0.25 ? 'conf-note' : 'scan-warn';
+      note.textContent = ai.top.margin > 0.25
+        ? `The ground reads consistently ${ai.top.label.toLowerCase()}. That narrows where you are — it is never a position.`
+        : `The vote is split between ${ai.distribution[0].label} and ${ai.distribution[1].label}. This frame contains more than one biome, or the light is washing the colour out.`;
+      wrap.appendChild(note);
+    }
+    card.appendChild(wrap);
+  }
+
   /* ---- celestial heading: the overlay-free path ---- */
   if (report.celestialFix) {
     const cf = report.celestialFix;
@@ -418,10 +468,25 @@ function drawToCanvas(img) {
   return ctx.getImageData(0, 0, w, h);
 }
 
+/**
+ * The trained network. Loaded once, reused for every scan. If it fails to
+ * load the scan still runs — it just loses the AI stage rather than the
+ * whole analysis.
+ */
+let netPromise = null;
+function getNet() {
+  if (!netPromise) netPromise = loadModel().catch(() => null);
+  return netPromise;
+}
+
 function showPreview(imgData, label) {
   const prev = el('scanPreview');
   const meta = el('scanMeta');
   if (prev) prev.hidden = false;
+  const anno = el('annoPanel');
+  if (anno) anno.hidden = false;
+  // Size the drawing overlay to the image so pixel marks stay exact.
+  resetForImage(imgData, imgData.width, imgData.height);
   if (meta) {
     const mp = (imgData.width * imgData.height) / 1e6;
     meta.innerHTML = `<span><b>${imgData.width}×${imgData.height}</b> px</span>
@@ -459,10 +524,10 @@ function runAnalysis() {
   }
 
   // Yield a frame so the "Analysing…" state paints before we block.
-  setTimeout(() => {
+  getNet().then((net) => setTimeout(() => {
     let report;
     try {
-      report = analyseImage(state.imageData, { seed });
+      report = analyseImage(state.imageData, { seed, net });
     } catch (err) {
       if (out) {
         out.innerHTML = '';
@@ -479,7 +544,7 @@ function runAnalysis() {
     if (out) renderVerdict(report, out);
     state.busy = false;
     if (btn) { btn.disabled = false; btn.innerHTML = 'Analyse image <svg class="ico-reticle" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="4.2"/><path d="M8 0.6v3.2M8 12.2v3.2M0.6 8h3.2M12.2 8h3.2"/></svg>'; }
-  }, 30);
+  }, 30));
 }
 
 /* ---------- wire up ---------- */
@@ -514,6 +579,8 @@ export function setupScanner() {
     };
     reader.readAsDataURL(f);
   };
+
+  setupAnnotate();
 
   drop.addEventListener('click', () => file.click());
   drop.addEventListener('keydown', (e) => {
