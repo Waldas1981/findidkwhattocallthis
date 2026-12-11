@@ -7,7 +7,7 @@
    captures clicks and paints the read-out.
    ============================================================ */
 
-import { analyseDrawing, TOOLS, focalFromHorizontalFov } from '../lib/annotate.js';
+import { analyseDrawing, analyseBox, TOOLS, focalFromVerticalFov } from '../lib/annotate.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -35,6 +35,11 @@ function ctxOf() {
 }
 
 /** Repaint the overlay from the mark list. Cheap: a few dozen marks. */
+/** Fast repaint during a drag: only the box layer changes. */
+function renderBoxOverlay() {
+  repaint();
+}
+
 export function repaint() {
   const cv = el('annoCanvas');
   const ctx = ctxOf();
@@ -121,6 +126,27 @@ export function repaint() {
     ctx.stroke();
   }
 
+  // Saved measurement boxes, each labelled with what it measured.
+  const boxes = (state.boxes || []).slice();
+  if (state.dragBox) boxes.push(state.dragBox);
+  for (const b of boxes) {
+    const x1 = Math.min(b.x1, b.x2), y1 = Math.min(b.y1, b.y2);
+    const w = Math.abs(b.x2 - b.x1), h = Math.abs(b.y2 - b.y1);
+    ctx.strokeStyle = '#9b8cff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x1, y1, w, h);
+    // Corner ticks, so the box reads as a measuring frame rather than a crop.
+    ctx.strokeStyle = '#9b8cff88';
+    ctx.lineWidth = 1;
+    const t = Math.min(14, w / 4, h / 4);
+    [[x1, y1, 1, 1], [x1 + w, y1, -1, 1], [x1, y1 + h, 1, -1], [x1 + w, y1 + h, -1, -1]]
+      .forEach(([cx0, cy0, sx0, sy0]) => {
+        ctx.beginPath();
+        ctx.moveTo(cx0 + sx0 * t, cy0); ctx.lineTo(cx0, cy0); ctx.lineTo(cx0, cy0 + sy0 * t);
+        ctx.stroke();
+      });
+  }
+
   // In-progress rubber band.
   if (state.pending) {
     const p = state.pending;
@@ -179,7 +205,8 @@ function renderReadout() {
   };
 
   const p = currentParams();
-  const hasAnything = drawing.landmarks.length || drawing.horizon || drawing.sun;
+  const boxes = state.boxes || [];
+  const hasAnything = drawing.landmarks.length || drawing.horizon || drawing.sun || boxes.length;
   if (!hasAnything) {
     out.innerHTML = `<div class="empty-state">
       <div class="scan-empty-glyph">◬</div>
@@ -192,6 +219,58 @@ function renderReadout() {
 
   const res = analyseDrawing(drawing, p);
   out.innerHTML = '';
+
+  /* ---- measurement boxes come first: they answer "how big is that?" ---- */
+  if (boxes.length) {
+    const boxHead = document.createElement('div');
+    boxHead.className = 'ev-key';
+    boxHead.style.marginBottom = '10px';
+    boxHead.textContent = boxes.length === 1 ? 'Measured shape' : `Measured shapes (${boxes.length})`;
+    out.appendChild(boxHead);
+
+    boxes.forEach((b, i) => {
+      const m = analyseBox(b, p);
+      const card = document.createElement('div');
+      card.className = 'measure-card';
+      if (!m.ok) {
+        card.innerHTML = `<div class="scan-warn">${m.reason}</div>`;
+        out.appendChild(card);
+        return;
+      }
+      const mm = m.measurement;
+      const a = mm.angular;
+
+      // The angular size is exact. Everything below it is conditional,
+      // and the card is laid out to make that obvious.
+      let html = `<div class="measure-title">Shape ${i + 1} · ${Math.round(a.widthPx)}×${Math.round(a.heightPx)} px</div>`;
+      html += `<div class="measure-row"><span>Angular size</span><code>${a.thetaH.toFixed(2)}° × ${a.thetaV.toFixed(2)}°</code></div>`;
+      html += `<div class="measure-note">exact from the pixels and the focal length — no distance needed</div>`;
+      html += `<div class="measure-row"><span>Aspect</span><code>${a.aspect.toFixed(2)} : 1</code></div>`;
+
+      if (mm.atGround) {
+        const s = mm.atGroundSize;
+        html += `<div class="measure-row"><span>Distance (ground)</span><code>${s.distance.toFixed(1)} blocks</code></div>`;
+        html += `<div class="measure-row"><span>Size in blocks</span><code>${s.blocksWide.toFixed(2)} × ${s.blocksTall.toFixed(2)}</code></div>`;
+        html += `<div class="measure-note">±${s.blocksPerPx.toFixed(2)} blocks per pixel of click error</div>`;
+        if (mm.snap && mm.snap.plausible) {
+          html += `<div class="measure-row win"><span>Snaps to</span><code>${mm.snap.blocks} block${mm.snap.blocks === 1 ? '' : 's'}</code></div>`;
+        }
+      } else {
+        html += `<div class="measure-row dim"><span>Distance</span><code>unknown</code></div>`;
+        html += `<div class="measure-note">${mm.groundReason || 'the box does not sit on the ground'}</div>`;
+      }
+
+      // Always show the dependence rather than one fabricated number.
+      html += `<details class="measure-details"><summary>Size at each distance</summary><div class="measure-scale">`;
+      for (const s of mm.scaling) {
+        html += `<span><code>${s.distance}b</code> → ${s.blocks.toFixed(2)}</span>`;
+      }
+      html += `</div><p class="measure-note">Blocks tall, if the shape were at that distance.</p></details>`;
+
+      card.innerHTML = html;
+      out.appendChild(card);
+    });
+  }
 
   const head = document.createElement('div');
   head.className = 'ev-key';
@@ -327,9 +406,10 @@ export function setupAnnotate() {
   const fovSel = el('annoFov');
   if (fovSel) {
     fovSel.addEventListener('change', () => {
-      const fovH = parseFloat(fovSel.value);
-      const width = cv.width || 1600;
-      state.focal = focalFromHorizontalFov(fovH, width);
+      // Minecraft's slider is VERTICAL. Read it that way.
+      const fovV = parseFloat(fovSel.value);
+      const height = cv.height || 859;
+      state.focal = focalFromVerticalFov(fovV, height);
       const f = el('annoFocal');
       if (f) f.value = state.focal.toFixed(0);
       renderReadout();
@@ -340,7 +420,9 @@ export function setupAnnotate() {
   if (clearBtn) {
     clearBtn.addEventListener('click', () => {
       state.marks = [];
+      state.boxes = [];
       state.pending = null;
+      state.dragBox = null;
       repaint();
       renderReadout();
     });
@@ -349,7 +431,8 @@ export function setupAnnotate() {
   const undoBtn = el('annoUndo');
   if (undoBtn) {
     undoBtn.addEventListener('click', () => {
-      state.marks.pop();
+      if (state.boxes && state.boxes.length) state.boxes.pop();
+      else state.marks.pop();
       repaint();
       renderReadout();
     });
@@ -394,12 +477,48 @@ export function setupAnnotate() {
 
   // Rubber band for the two-point tools.
   cv.addEventListener('pointermove', (e) => {
-    if (!state.pending) return;
+    if (state.pending) {
+      const pt = toImage(e);
+      if (!pt) return;
+      state.pending._cx = pt.x;
+      state.pending._cy = pt.y;
+      repaint();
+    }
+    // Box tool: dragging paints the rectangle live.
+    if (state.dragging && state.tool === 'box') {
+      const pt = toImage(e);
+      if (!pt) return;
+      state.dragBox = { x1: state.dragging.x, y1: state.dragging.y, x2: pt.x, y2: pt.y };
+      renderBoxOverlay();
+    }
+  });
+
+  // Box drag start.
+  cv.addEventListener('pointerdown', (e) => {
+    if (state.tool !== 'box') return;
     const pt = toImage(e);
     if (!pt) return;
-    state.pending._cx = pt.x;
-    state.pending._cy = pt.y;
-    repaint();
+    e.preventDefault();
+    state.dragging = pt;
+    state.dragBox = { x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+    renderBoxOverlay();
+  });
+
+  // Box drag end.
+  window.addEventListener('pointerup', () => {
+    if (!state.dragging) return;
+    const b = state.dragBox;
+    state.dragging = null;
+    if (!b || Math.abs(b.x2 - b.x1) < 4 || Math.abs(b.y2 - b.y1) < 4) {
+      state.dragBox = null;
+      repaint();
+      return;
+    }
+    state.boxes = state.boxes || [];
+    state.boxes.push(b);
+    state.dragBox = null;
+    renderBoxOverlay();
+    renderReadout();
   });
 
   repaint();

@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 4173 --bind 0.0.0.0",
-    "test": "node tests/slime.test.mjs && node tests/geo.test.mjs && node tests/ocr.test.mjs && node tests/pipeline.test.mjs && node tests/inference.test.mjs && node tests/ai.test.mjs && node tests/annotate.test.mjs",
+    "test": "node tests/slime.test.mjs && node tests/geo.test.mjs && node tests/ocr.test.mjs && node tests/pipeline.test.mjs && node tests/inference.test.mjs && node tests/ai.test.mjs && node tests/annotate.test.mjs && node tests/measure.test.mjs",
     "test:browser": "node tests/browser.test.mjs",
     "check": "npm test && npm run test:browser",
     "train": "node tools/train.mjs"
