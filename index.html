@@ -102,7 +102,18 @@
       <div class="scan-preview-meta" id="scanMeta"></div>
     </div>
 
-    <!-- ---- measuring by drawing ---- -->
+        <!-- ---- what the engine can say about this frame ---- -->
+    <div class="research-panel" id="researchPanel" hidden>
+      <div class="anno-head">
+        <div>
+          <div class="eyebrow">Scene research</div>
+          <p class="anno-hint">Every finding, graded by how much you should trust it</p>
+        </div>
+      </div>
+      <div id="researchOut"></div>
+    </div>
+
+<!-- ---- measuring by drawing ---- -->
     <div class="anno-panel" id="annoPanel" hidden>
       <div class="anno-head">
         <div>
@@ -119,18 +130,19 @@
 
       <div class="anno-inputs">
         <label class="field">
-          <span class="field-label">FOV preset</span>
+          <span class="field-label">FOV slider <em>vertical</em></span>
           <select id="annoFov">
-            <option value="70">70° (default)</option>
+            <option value="70" selected>70° · Normal (default)</option>
+            <option value="80">80°</option>
             <option value="90">90°</option>
-            <option value="100">100° · Quake Pro</option>
-            <option value="110">110°</option>
+            <option value="100">100°</option>
+            <option value="110">110° · Quake Pro</option>
           </select>
-          <span class="field-help">Minecraft's FOV slider is horizontal. Sets the focal length below.</span>
+          <span class="field-help">Minecraft's slider is <strong>vertical</strong>. At 70° on a 16:9 screen you see 102.4° across.</span>
         </label>
         <label class="field">
           <span class="field-label">Focal length <em>pixels</em></span>
-          <input type="number" id="annoFocal" step="any" value="733">
+          <input type="number" id="annoFocal" step="any" value="613">
           <span class="field-help">Derived from the preset, or type it if you know it.</span>
         </label>
         <label class="field">

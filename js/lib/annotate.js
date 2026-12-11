@@ -32,12 +32,14 @@
 import { pixelOffsetToBearing, solveFromBearings, solveLeastSquares } from './resection.js';
 import { solveYawFromSun } from './astro.js';
 import { focalFromFov, fovFromFocal } from './vision.js';
+import { measureBox } from './measure.js';
 
 export const TOOLS = [
   { key: 'landmark', label: 'Landmark', hint: 'Click a landmark you know the X/Z of' },
   { key: 'horizon', label: 'Horizon', hint: 'Click two points along the horizon' },
   { key: 'sun', label: 'Sun or moon', hint: 'Click the centre of the sun or moon' },
   { key: 'measure', label: 'Measure', hint: 'Click two points to read the angle between them' },
+  { key: 'box', label: 'Size a shape', hint: 'Drag a box around a shape to measure it in blocks' },
 ];
 
 /**
@@ -58,13 +60,46 @@ export function pitchFromHorizon(horizonY, height, focal) {
   };
 }
 
-/** Focal length from a horizontal FOV, and back. */
+/**
+ * Minecraft's FOV slider is VERTICAL. Verified against the wiki's own
+ * table: setting 70 on a 16:9 display gives 102.4° horizontal, and
+ *     2·atan(tan(70/2)·16/9) = 102.4°
+ * matches exactly. Treating the slider as horizontal (an easy mistake,
+ * and one this project made at first) puts the focal length off by about
+ * 30%, which turns a 500-block baseline into a 150-block error.
+ */
+export function focalFromVerticalFov(fovVDeg, height) {
+  return height / (2 * Math.tan((fovVDeg * Math.PI) / 360));
+}
+
+/** Horizontal FOV implied by a focal length and image width. */
+export function fovHFromFocal(focal, width) {
+  return (2 * Math.atan(width / (2 * focal)) * 180) / Math.PI;
+}
+
+/** Vertical FOV implied by a focal length and image height. */
+export function fovVFromFocal(focal, height) {
+  return (2 * Math.atan(height / (2 * focal)) * 180) / Math.PI;
+}
+
+/** Focal length from a horizontal FOV. Kept for callers that really mean horizontal. */
 export function focalFromHorizontalFov(fovHDeg, width) {
   return width / (2 * Math.tan((fovHDeg * Math.PI) / 360));
 }
 
-export function fovHFromFocal(focal, width) {
-  return (2 * Math.atan(width / (2 * focal)) * 180) / Math.PI;
+/** Horizontal FOV from a vertical one, at a given aspect ratio. */
+export function horizontalFromVertical(fovVDeg, aspect) {
+  return (2 * Math.atan(Math.tan((fovVDeg * Math.PI) / 360) * aspect) * 180) / Math.PI;
+}
+
+/** Every FOV the user might have set, with both axes spelled out. */
+export function fovSummary(focal, width, height) {
+  return {
+    focal,
+    fovH: fovHFromFocal(focal, width),
+    fovV: fovVFromFocal(focal, height),
+    aspect: width / height,
+  };
 }
 
 /**
@@ -149,6 +184,27 @@ export function measurePair(a, b, p) {
  * The full read-out for a drawing session.
  * This is what the panel displays, and what the tests pin.
  */
+/**
+ * Measure a box drawn around a shape.
+ * The box must sit on the ground for the distance step to work, so the
+ * bottom edge is what matters — it is the contact line with the world.
+ */
+export function analyseBox(box, p, opts = {}) {
+  if (!box || !Number.isFinite(box.x1)) {
+    return { ok: false, reason: 'no box drawn' };
+  }
+  const rect = {
+    x1: Math.min(box.x1, box.x2),
+    y1: Math.min(box.y1, box.y2),
+    x2: Math.max(box.x1, box.x2),
+    y2: Math.max(box.y1, box.y2),
+  };
+  if (Math.abs(rect.x2 - rect.x1) < 3 || Math.abs(rect.y2 - rect.y1) < 3) {
+    return { ok: false, reason: 'the box is too small to measure — draw it wider' };
+  }
+  return { ok: true, rect, measurement: measureBox(rect, p, opts) };
+}
+
 export function analyseDrawing(drawing, p) {
   const out = {
     ok: true,

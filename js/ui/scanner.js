@@ -10,6 +10,7 @@
 
 import { analyseImage, reportToText, cropImage } from '../lib/pipeline.js';
 import { loadModel } from '../lib/ai.js';
+import { describeScene } from '../lib/describe.js';
 import { setupAnnotate, resetForImage } from './annotate-ui.js';
 import { FONT } from '../lib/ocr.js';
 
@@ -542,9 +543,69 @@ function runAnalysis() {
     }
     state.lastReport = report;
     if (out) renderVerdict(report, out);
+    renderResearch(state.imageData, net);
     state.busy = false;
     if (btn) { btn.disabled = false; btn.innerHTML = 'Analyse image <svg class="ico-reticle" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="4.2"/><path d="M8 0.6v3.2M8 12.2v3.2M0.6 8h3.2M12.2 8h3.2"/></svg>'; }
   }, 30));
+}
+
+/* ---------- scene research panel ---------- */
+
+const LEVEL_STYLE = {
+  exact: { color: 'var(--lime)', label: 'EXACT' },
+  measured: { color: 'var(--cyan)', label: 'MEASURED' },
+  inferred: { color: 'var(--amber)', label: 'INFERRED' },
+  prior: { color: 'var(--dim)', label: 'PRIOR' },
+};
+
+function renderResearch(img, net) {
+  const panel = el('researchPanel');
+  const out = el('researchOut');
+  if (!panel || !out || !img) return;
+
+  const scene = describeScene(img, { net });
+  panel.hidden = false;
+  out.innerHTML = '';
+
+  // Headline: the strongest thing we actually know. Never "idk".
+  const head = document.createElement('div');
+  head.className = 'research-head';
+  const st = scene.strongest;
+  if (st) {
+    const s = LEVEL_STYLE[st.level] || LEVEL_STYLE.prior;
+    head.innerHTML = `<span class="research-badge" style="color:${s.color};border-color:${s.color}">${s.label}</span>
+      <span class="research-strongest">${st.label}: <strong>${st.value}</strong></span>`;
+  } else {
+    head.innerHTML = '<span class="research-strongest">Nothing could be read from this frame.</span>';
+  }
+  out.appendChild(head);
+
+  // Grouped findings, exact first.
+  const grid = document.createElement('div');
+  grid.className = 'research-grid';
+  for (const f of scene.findings) {
+    const s = LEVEL_STYLE[f.level] || LEVEL_STYLE.prior;
+    const card = document.createElement('div');
+    card.className = 'research-card';
+    card.innerHTML =
+      `<div class="research-card-top">
+         <span class="research-badge" style="color:${s.color};border-color:${s.color}">${s.label}</span>
+         <span class="research-label">${f.label}</span>
+       </div>
+       <div class="research-value" style="color:${s.color}">${f.value}</div>
+       <div class="research-detail">${f.detail}</div>`;
+    grid.appendChild(card);
+  }
+  out.appendChild(grid);
+
+  // Next steps: what would make this better.
+  if (scene.nextSteps.length) {
+    const steps = document.createElement('div');
+    steps.className = 'research-steps';
+    steps.innerHTML = '<div class="ev-key" style="margin-bottom:8px">To close the gap</div>' +
+      scene.nextSteps.map((t) => `<div class="research-step">${t}</div>`).join('');
+    out.appendChild(steps);
+  }
 }
 
 /* ---------- wire up ---------- */

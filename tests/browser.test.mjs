@@ -382,6 +382,50 @@ console.log('Landmark resection UI');
   ok(/collinear|no fix|singular/i.test(badTxt), 'degenerate landmarks are refused with a reason');
 }
 
+/* ---- scene research panel and the size tool ---- */
+async function checkResearch() {
+  const doc = window.document;
+
+  ok(!!doc.querySelector('#researchPanel'), 'research panel exists');
+  ok(!!doc.querySelector('#researchOut'), 'research output container exists');
+
+  // The FOV control must describe the slider as VERTICAL, because it is.
+  const fovSel = doc.querySelector('#annoFov');
+  ok(!!fovSel, 'FOV selector exists');
+  const legend = fovSel ? fovSel.closest('.field') : null;
+  const legendText = legend ? legend.textContent : fovSel.parentElement.textContent;
+  ok(/vertical/i.test(legendText), 'FOV control is labelled vertical');
+  ok(!/horizontal/i.test(legendText.replace(/\d+\.\d+°? across/g, '')),
+    'FOV control does not call the slider horizontal');
+
+  // The size tool must be offered.
+  const tools = [...doc.querySelectorAll('#annoTools button')].map((b) => b.textContent.trim());
+  ok(tools.some((t) => /size/i.test(t)), `a size tool is offered (${tools.join(', ')})`);
+
+  // Feed a synthetic scene through the panel and read back the findings.
+  const { describeScene } = await import(path.join(root, 'js/lib/describe.js') + '?t=' + Date.now());
+  const c = createCanvas(1600, 859);
+  const x = c.getContext('2d', { willReadFrequently: true });
+  const hz = Math.round(859 * 0.55);
+  const g = x.createLinearGradient(0, 0, 0, hz);
+  g.addColorStop(0, '#3f7cc4'); g.addColorStop(1, '#a8d4f0');
+  x.fillStyle = g; x.fillRect(0, 0, 1600, hz);
+  x.fillStyle = '#91BD59'; x.fillRect(0, hz, 1600, 859 - hz);
+
+  const scene = describeScene(x.getImageData(0, 0, 1600, 859), {});
+  ok(scene.ok === true, 'describeScene accepts a synthetic frame');
+  ok(scene.findings.length >= 2, `multiple findings (${scene.findings.length})`);
+  ok(scene.strongest != null, 'one finding is promoted as strongest');
+  ok(scene.nextSteps.length >= 2, 'next steps are offered');
+
+  // Nothing may be a bare coordinate claim.
+  const bare = scene.findings.some((f) => /^-?\d+\s*,\s*-?\d+$/.test(String(f.value).trim()));
+  ok(!bare, 'no finding is a bare coordinate');
+}
+
+
+await checkResearch();
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (errors.length) console.log('runtime errors:', errors);
 process.exit(fail ? 1 : 0);
