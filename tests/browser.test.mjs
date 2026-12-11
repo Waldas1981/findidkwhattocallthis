@@ -284,6 +284,19 @@ console.log('Image scanner');
   ok(/0\.0%/.test(blankText), 'blank image confidence is 0.0%');
 }
 
+console.log('Glyph safety');
+{
+  // U+26F6 renders as tofu in the headless font stacks and on some
+  // systems. Any character in the Misc Symbols block that we use as an
+  // icon must have an inline SVG alternative instead.
+  const src = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  ok(!src.includes('\u26F6'), 'no U+26F6 reticle glyph in the markup');
+  const jsFiles = ['js/ui/scanner.js', 'js/ui/resection-ui.js', 'js/app.js']
+    .map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
+  ok(!jsFiles.includes('\u26F6'), 'no U+26F6 reticle glyph in the scripts');
+  ok(src.includes('ico-reticle'), 'inline SVG reticle is used instead');
+}
+
 console.log('Landmark resection UI');
 {
   const mod = await import(path.join(root, 'js/ui/resection-ui.js') + '?t=' + Date.now());

@@ -467,13 +467,13 @@ function runAnalysis() {
         out.appendChild(d);
       }
       state.busy = false;
-      if (btn) { btn.disabled = false; btn.textContent = 'Analyse image ⌖'; }
+      if (btn) { btn.disabled = false; btn.innerHTML = 'Analyse image <svg class="ico-reticle" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="4.2"/><path d="M8 0.6v3.2M8 12.2v3.2M0.6 8h3.2M12.2 8h3.2"/></svg>'; }
       return;
     }
     state.lastReport = report;
     if (out) renderVerdict(report, out);
     state.busy = false;
-    if (btn) { btn.disabled = false; btn.textContent = 'Analyse image ⌖'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = 'Analyse image <svg class="ico-reticle" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="4.2"/><path d="M8 0.6v3.2M8 12.2v3.2M0.6 8h3.2M12.2 8h3.2"/></svg>'; }
   }, 30);
 }
 
